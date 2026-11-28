@@ -1,4 +1,4 @@
-// Lets a real phone (caregiver) reach OneMove running on the emulator (patient).
+﻿// Lets a real phone (caregiver) reach OneMove running on the emulator (patient).
 //
 // The emulator sits behind the PC's private network: its address (10.0.2.15) only exists inside
 // the PC, so phones on the Wi-Fi cannot connect to it. This script:
@@ -8,7 +8,9 @@
 //
 //   node emulator_bridge.js [device=127.0.0.1:5555]
 //
-// Windows may ask whether to allow Node.js on private networks: it must be allowed for the phone to connect.
+// Windows Firewall must allow this node.exe to receive connections. If the phone cannot connect, check for a
+// "Node.js JavaScript Runtime" Block rule (wf.msc): the Node bundled with DevEco Studio often has one,
+// while a normal Node.js install (C:\Program Files\nodejs\node.exe) is usually allowed.
 'use strict';
 const net = require('net');
 const os = require('os');
