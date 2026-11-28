@@ -7,7 +7,7 @@ import { DEFAULT_MESSAGES, GRID_CENTER, SCAN_ORDER } from '../models/Defaults';
 import { ActionBinding, Actions, CareMessage, GestureEvent, NavigationModes, UserProfile } from '../models/Models';
 import { gestureBus } from '../services/GestureBus';
 import { profileService } from '../services/ProfileService';
-import { actionLabel, gestureLabel, modeLabel, Palette, toneColor, toneInk } from '../components/Labels';
+import { actionLabel, gestureLabel, Palette, toneAccent, toneLabel, toneTint } from '../components/Labels';
 import { iconFor } from '../components/Icons';
 import { MockPanel } from '../components/MockPanel';
 
@@ -75,6 +75,9 @@ struct Index {
     this.unsubscribers.push(gestureBus.onGesture((e: GestureEvent) => this.onGesture(e)));
     this.unsubscribers.push(gestureBus.onTracking((t: boolean) => {
       this.tracking = t;
+      if (t) {
+        this.restartScan(); // full interval again when the face comes back (keeps the progress line in sync)
+      }
     }));
     this.restartScan();
   }
@@ -204,128 +207,242 @@ struct Index {
       .catch((e: Error) => hilog.error(0x4D41, 'Index', 'cannot open alert: %{public}s', e.message));
   }
 
-  private hintText(): string {
-    return this.profile.bindings
-      .filter((b: ActionBinding) => b.enabled)
-      .map((b: ActionBinding) => `${gestureLabel(b.gesture)}: ${actionLabel(b.action)}`)
-      .join('  ·  ');
+  private legend(): ActionBinding[] {
+    return this.profile.bindings.filter((b: ActionBinding) => b.enabled);
   }
 
+  /** Progress line runs only while the scan timer really advances. */
+  private scanRunning(): boolean {
+    return this.isScanning() && this.tracking && !this.paused;
+  }
+
+  private statusText(): string {
+    const nav = this.isScanning() ? 'Scanning' : 'Direct nav';
+    if (!this.engineOn && !this.showMock) {
+      // No camera (no permission, emulator) and simulation off: say so instead of a fake "face detected".
+      return `Camera off · ${nav}`;
+    }
+    return `${this.tracking ? 'Face detected' : 'Face lost · paused'} · ${nav}`;
+  }
+
+  private statusDot(): string {
+    if (!this.engineOn && !this.showMock) {
+      return Palette.FAINT;
+    }
+    return this.tracking ? '#10B981' : Palette.RED;
+  }
+
+  private focusText(): string {
+    if (this.confirming !== undefined) {
+      return this.focus === CONFIRM_SEND ? 'Yes, send' : 'No, go back';
+    }
+    return this.messages[this.focus] !== undefined ? this.messages[this.focus].text : '';
+  }
+
+  private modeText(): string {
+    if (this.paused) {
+      return 'PAUSED';
+    }
+    return this.isScanning() ? `SCAN ${(this.profile.scanIntervalMs / 1000).toFixed(1)}s` : 'DIRECT';
+  }
 
   @Builder
   header() {
-    Row({ space: 12 }) {
-      Column({ space: 2 }) {
-        Text('OneMove')
-          .fontSize(13)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(Palette.MUTED)
-          .letterSpacing(1)
-        Text(this.profile.name)
-          .fontSize(28)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Palette.TEXT)
+    Row({ space: 10 }) {
+      Column({ space: 3 }) {
+        Row({ space: 8 }) {
+          Text('PATIENT')
+            .fontSize(11)
+            .letterSpacing(1.5)
+            .fontColor(Palette.FAINT)
+          Text(this.profile.name)
+            .fontSize(17)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.TEXT)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+        }
+        .width('100%')
+
+        Row({ space: 6 }) {
+          Circle({ width: 6, height: 6 })
+            .fill(this.statusDot())
+          Text(this.statusText())
+            .fontSize(12)
+            .fontColor(Palette.MUTED)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.showMock) {
+            Text('SIM')
+              .fontSize(10)
+              .fontWeight(FontWeight.Bold)
+              .letterSpacing(1)
+              .fontColor(Palette.MOCK)
+              .padding({ left: 6, right: 6, top: 1, bottom: 1 })
+              .border({ width: 1, color: Palette.MOCK, radius: 6 })
+          }
+        }
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
-      Row({ space: 6 }) {
-        Image(iconFor('sliders'))
-          .width(18)
-          .height(18)
-          .fillColor(Palette.TEXT)
-        Text('Caregiver')
-          .fontSize(14)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(Palette.TEXT)
+      if (this.camPlan !== undefined) {
+        // Small preview so the user can see the camera is working (processed on device, never stored).
+        Stack({ alignContent: Alignment.TopEnd }) {
+          XComponent({ type: XComponentType.SURFACE, controller: this.xController })
+            .onLoad(() => {
+              this.previewSurfaceId = this.xController.getXComponentSurfaceId();
+              this.startCamera();
+            })
+            .width('100%')
+            .height('100%')
+          Circle({ width: 5, height: 5 })
+            .fill(this.engineOn ? '#10B981' : Palette.FAINT)
+            .margin(4)
+        }
+        .width(34)
+        // Sensor profiles are landscape; the phone is portrait.
+        .aspectRatio(this.camPlan.preview.height / this.camPlan.preview.width)
+        .borderRadius(8)
+        .border({ width: 1, color: Palette.BORDER })
+        .clip(true)
+        .accessibilityText('Camera preview')
       }
-      .padding({ left: 14, right: 14, top: 9, bottom: 9 })
+
+      Row({ space: 5 }) {
+        Image(iconFor('lock'))
+          .width(15)
+          .height(15)
+          .fillColor(Palette.MUTED)
+        Text('CAREGIVER')
+          .fontSize(11)
+          .fontWeight(FontWeight.Medium)
+          .letterSpacing(1)
+          .fontColor('#374151')
+      }
+      .height(34)
+      .padding({ left: 10, right: 10 })
       .backgroundColor(Palette.SURFACE)
-      .borderRadius(20)
+      .borderRadius(8)
       .border({ width: 1, color: Palette.BORDER })
       .accessibilityText('Caregiver mode')
       .onClick(() => this.getUIContext().getRouter().pushUrl({ url: 'pages/Caregiver' }))
     }
     .width('100%')
+    .padding({ left: 16, right: 16, top: 44, bottom: 10 })
+    .border({ width: { bottom: 1 }, color: Palette.BORDER })
   }
 
+  /** "FOCUS · <option>" readout: says in words what a select would send. */
   @Builder
-  statusBar() {
-    Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
-      if (!this.engineOn && !this.showMock) {
-        // No camera (no permission, emulator) and simulation off: say so instead of a fake "face detected".
-        StatusChip({ label: 'Camera off', dot: Palette.MUTED })
-      } else {
-        StatusChip({
-          label: this.tracking ? 'Face detected' : 'Face lost · paused',
-          dot: this.tracking ? Palette.GREEN : Palette.RED
-        })
-      }
-      StatusChip({ label: modeLabel(this.profile.navigationMode), dot: Palette.MUTED })
-      if (this.showMock) {
-        Text('SIMULATED')
-          .fontSize(11)
-          .fontWeight(FontWeight.Bold)
-          .letterSpacing(1)
-          .fontColor(Palette.MOCK)
-          .padding({ left: 8, right: 8, top: 5, bottom: 5 })
-          .margin({ bottom: 6 })
-          .border({ width: 1, color: Palette.MOCK, radius: 14 })
-      }
+  readout() {
+    Row({ space: 10 }) {
+      Image(iconFor('target'))
+        .width(18)
+        .height(18)
+        .fillColor(Palette.FAINT)
+      Text('FOCUS')
+        .fontSize(11)
+        .letterSpacing(1)
+        .fontColor(Palette.FAINT)
+      Text(`“${this.focusText()}”`)
+        .fontSize(14)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(Palette.TEXT)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1)
+      Divider()
+        .vertical(true)
+        .height(16)
+        .color(Palette.BORDER)
+      Text(this.modeText())
+        .fontSize(11)
+        .fontWeight(FontWeight.Medium)
+        .letterSpacing(0.5)
+        .fontColor(this.paused ? Palette.RED : Palette.TEXT)
     }
     .width('100%')
+    .height(44)
+    .padding({ left: 14, right: 14 })
+    .backgroundColor(Palette.SURFACE)
+    .borderRadius(12)
+    .border({ width: 1, color: Palette.BORDER })
   }
 
   @Builder
   messageTile(msg: CareMessage, index: number) {
-    Stack({ alignContent: Alignment.TopEnd }) {
-      Column({ space: 8 }) {
-        Image(iconFor(msg.icon))
-          .width(this.profile.layoutSide === 'center' ? 52 : 44)
-          .height(this.profile.layoutSide === 'center' ? 52 : 44)
-          .fillColor(toneInk(msg.tone))
-          .objectFit(ImageFit.Contain)
-        // Text takes the remaining height and shrinks to fit instead of overflowing.
+    Stack({ alignContent: Alignment.Bottom }) {
+      Column() {
+        Row() {
+          Row({ space: 5 }) {
+            Circle({ width: 6, height: 6 })
+              .fill(toneAccent(msg.tone))
+            Text(toneLabel(msg.tone).toUpperCase())
+              .fontSize(10)
+              .fontWeight(FontWeight.Medium)
+              .letterSpacing(0.8)
+              .fontColor(toneAccent(msg.tone))
+          }
+        }
+        .width('100%')
+
+        Column() {
+          Image(iconFor(msg.icon))
+            .width(this.profile.layoutSide === 'center' ? 34 : 30)
+            .height(this.profile.layoutSide === 'center' ? 34 : 30)
+            .fillColor(Palette.TEXT)
+            .objectFit(ImageFit.Contain)
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+        .justifyContent(FlexAlign.Center)
+
+        // Shrinks to fit instead of overflowing; never splits words (harder to read with aphasia).
         Text(msg.text)
-          .layoutWeight(1)
           .width('100%')
-          .maxFontSize(17)
+          .maxFontSize(16)
           .minFontSize(11)
           .maxLines(3)
           .heightAdaptivePolicy(TextHeightAdaptivePolicy.LAYOUT_CONSTRAINT_FIRST)
-          .wordBreak(WordBreak.NORMAL) // never split words: harder to read with aphasia
-          .fontWeight(FontWeight.Bold)
-          .fontColor(toneInk(msg.tone))
-          .textAlign(TextAlign.Center)
+          .wordBreak(WordBreak.NORMAL)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.TEXT)
+          .textAlign(TextAlign.Start)
       }
       .width('100%')
       .height('100%')
-      .padding({ left: 8, right: 8, top: 20, bottom: 10 })
-      .justifyContent(FlexAlign.Start)
+      .padding({ left: 12, right: 12, top: 12, bottom: 14 })
 
-      if (msg.urgent) {
-        Text('URGENT')
-          .fontSize(9)
-          .fontWeight(FontWeight.Bold)
-          .letterSpacing(0.5)
-          .fontColor(Palette.RED)
-          .backgroundColor('#FFFFFF')
-          .borderRadius(8)
-          .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-          .margin(8)
+      if (this.focus === index) {
+        if (this.scanRunning()) {
+          Column() {
+            ProgressLine({ durationMs: this.profile.scanIntervalMs, tint: Palette.FOCUS, track: Palette.SURFACE_ALT })
+          }
+          .width('100%')
+          .height(3)
+        } else {
+          Row()
+            .width('100%')
+            .height(3)
+            .backgroundColor(Palette.FOCUS)
+        }
       }
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(toneColor(msg.tone))
-    .borderRadius(22)
-    // Focus: dark ring + scale + shadow (not colour-only). Colours stay at full contrast.
-    .border({ width: this.focus === index ? 6 : 0, color: Palette.FOCUS })
-    .scale({ x: this.focus === index ? 1.06 : 1, y: this.focus === index ? 1.06 : 1 })
+    .backgroundColor(Palette.SURFACE)
+    .borderRadius(12)
+    // Focus: dark outer ring + white inner ring + scale + progress line (not colour-only).
+    .border({ width: this.focus === index ? 2 : 1, color: this.focus === index ? '#FFFFFF' : Palette.BORDER })
+    .outline({ width: this.focus === index ? 2.5 : 0, color: Palette.FOCUS, radius: 14 })
+    .scale({ x: this.focus === index ? 1.04 : 1, y: this.focus === index ? 1.04 : 1 })
     .zIndex(this.focus === index ? 1 : 0)
-    .shadow(this.focus === index ? { radius: 18, color: '#33000000', offsetY: 6 } :
+    .shadow(this.focus === index ? { radius: 14, color: '#1F000000', offsetY: 4 } :
       { radius: 0, color: Color.Transparent })
-    .animation({ duration: 180, curve: Curve.EaseOut })
+    .animation({ duration: 160, curve: Curve.EaseOut })
     .accessibilityText(`${msg.text}${msg.urgent ? ', urgent' : ''}`)
     .onClick(() => {
       this.focus = index;
@@ -345,9 +462,9 @@ struct Index {
       }
       .columnsTemplate('1fr 1fr 1fr')
       .rowsTemplate('1fr 1fr 1fr')
-      .columnsGap(12)
-      .rowsGap(12)
-      .padding(8) // room for the focused tile's scale-up
+      .columnsGap(10)
+      .rowsGap(10)
+      .padding(8) // room for the focus ring and scale-up
       .width(this.profile.layoutSide === 'center' ? '100%' : '86%')
       .height('100%')
     }
@@ -358,26 +475,78 @@ struct Index {
   }
 
   @Builder
-  confirmOption(label: string, icon: string, index: number, color: string) {
-    Row({ space: 12 }) {
-      Image(iconFor(icon))
-        .width(28)
-        .height(28)
-        .fillColor('#FFFFFF')
-      Text(label)
-        .fontSize(22)
-        .fontWeight(FontWeight.Bold)
-        .fontColor('#FFFFFF')
+  confirmOption(label: string, sub: string, icon: string, index: number, accent: string, light: string) {
+    Stack({ alignContent: Alignment.Start }) {
+      if (this.focus === index && this.scanRunning()) {
+        Column() {
+          ProgressLine({ durationMs: this.profile.scanIntervalMs, tint: accent, track: Color.Transparent })
+        }
+        .width('100%')
+        .height('100%')
+        .opacity(0.15)
+      }
+      Row({ space: 12 }) {
+        Column() {
+          Image(iconFor(icon))
+            .width(index === CONFIRM_SEND ? 20 : 16)
+            .height(index === CONFIRM_SEND ? 20 : 16)
+            .fillColor(index === CONFIRM_SEND ? '#FFFFFF' : Palette.MUTED)
+        }
+        .width(index === CONFIRM_SEND ? 36 : 30)
+        .height(index === CONFIRM_SEND ? 36 : 30)
+        .borderRadius(18)
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(index === CONFIRM_SEND ? Palette.GREEN : '#F5F5F4')
+
+        Column({ space: 2 }) {
+          Text(label)
+            .fontSize(index === CONFIRM_SEND ? 16 : 15)
+            .fontWeight(index === CONFIRM_SEND ? FontWeight.Medium : FontWeight.Normal)
+            .fontColor(index === CONFIRM_SEND ? Palette.TEXT : '#374151')
+          if (sub.length > 0) {
+            Text(sub)
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(accent)
+          }
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+
+        if (this.focus === index) {
+          Row({ space: 5 }) {
+            Circle({ width: 6, height: 6 })
+              .fill(accent)
+            Text('SELECT')
+              .fontSize(10)
+              .fontWeight(FontWeight.Bold)
+              .letterSpacing(1)
+              .fontColor(accent)
+          }
+          .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+          .backgroundColor(Palette.SURFACE)
+          .borderRadius(12)
+          .border({ width: 1, color: Palette.BORDER })
+        } else {
+          Image(iconFor(index === CONFIRM_SEND ? 'arrow_forward' : 'arrow_back'))
+            .width(16)
+            .height(16)
+            .fillColor(Palette.FAINT)
+        }
+      }
+      .width('100%')
+      .height('100%')
+      .padding({ left: 16, right: 14 })
     }
-    .justifyContent(FlexAlign.Center)
     .width('100%')
-    .height(84)
-    .backgroundColor(color)
-    .borderRadius(22)
-    .border({ width: this.focus === index ? 6 : 0, color: Palette.FOCUS })
-    .opacity(this.focus === index ? 1 : 0.6)
-    .scale({ x: this.focus === index ? 1.03 : 1, y: this.focus === index ? 1.03 : 1 })
-    .animation({ duration: 180, curve: Curve.EaseOut })
+    .height(index === CONFIRM_SEND ? 76 : 62)
+    .backgroundColor(this.focus === index ? light : (index === CONFIRM_SEND ? Palette.SURFACE : Color.Transparent))
+    .borderRadius(16)
+    .border({ width: this.focus === index ? 2 : 1, color: this.focus === index ? accent : Palette.BORDER })
+    .clip(true)
+    .scale({ x: this.focus === index ? 1.02 : 1, y: this.focus === index ? 1.02 : 1 })
+    .animation({ duration: 160, curve: Curve.EaseOut })
+    .accessibilityText(label)
     .onClick(() => {
       this.focus = index;
       this.select();
@@ -386,110 +555,158 @@ struct Index {
 
   @Builder
   confirmView(msg: CareMessage) {
-    Column({ space: 18 }) {
-      Column({ space: 14 }) {
-        Image(iconFor(msg.icon))
-          .width(84)
-          .height(84)
-          .fillColor(toneInk(msg.tone))
+    Column({ space: 20 }) {
+      Column() {
+        Row({ space: 6 }) {
+          Circle({ width: 6, height: 6 })
+            .fill(toneAccent(msg.tone))
+          Text(`${toneLabel(msg.tone)} · request`.toUpperCase())
+            .fontSize(10)
+            .fontWeight(FontWeight.Medium)
+            .letterSpacing(1.5)
+            .fontColor(toneAccent(msg.tone))
+        }
+        .padding({ left: 10, right: 10, top: 3, bottom: 3 })
+        .backgroundColor(toneTint(msg.tone))
+        .borderRadius(12)
+
+        Column() {
+          Image(iconFor(msg.icon))
+            .width(32)
+            .height(32)
+            .fillColor(msg.tone === 'comfort' ? Palette.TEXT : toneAccent(msg.tone))
+        }
+        .width(64)
+        .height(64)
+        .borderRadius(16)
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(toneTint(msg.tone))
+        .border({ width: 1, color: Palette.BORDER })
+        .margin({ top: 20, bottom: 16 })
+
         Text(msg.text)
-          .fontSize(28)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(toneInk(msg.tone))
+          .fontSize(24)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.TEXT)
           .textAlign(TextAlign.Center)
+        Text('Your caregiver will be notified')
+          .fontSize(13)
+          .fontColor(Palette.MUTED)
+          .margin({ top: 4 })
       }
       .width('100%')
-      .padding({ top: 32, bottom: 32, left: 16, right: 16 })
-      .backgroundColor(toneColor(msg.tone))
-      .borderRadius(28)
+      .padding(24)
+      .alignItems(HorizontalAlign.Center)
+      .backgroundColor(Palette.SURFACE)
+      .borderRadius(16)
+      .border({ width: 1, color: Palette.BORDER })
 
-      Text('Send this alert?')
-        .fontSize(20)
+      Text('Send this alert to caregiver?')
+        .fontSize(15)
         .fontWeight(FontWeight.Medium)
         .fontColor(Palette.TEXT)
-      this.confirmOption('Yes, send', 'check', CONFIRM_SEND, Palette.GREEN)
-      this.confirmOption('No, go back', 'close', CONFIRM_CANCEL, Palette.INK)
+
+      Column({ space: 12 }) {
+        this.confirmOption('Yes, send', 'Notify caregiver', 'check', CONFIRM_SEND, Palette.GREEN, Palette.GREEN_LIGHT)
+        this.confirmOption('No, go back', '', 'close', CONFIRM_CANCEL, Palette.TEXT, Palette.SURFACE_ALT)
+      }
+      .width('100%')
+      .padding({ left: 2, right: 2 })
     }
     .width('100%')
     .layoutWeight(1)
     .justifyContent(FlexAlign.Center)
   }
 
-  build() {
-    Column({ space: 14 }) {
-      this.header()
-      Row({ space: 10 }) {
-        Column() {
-          this.statusBar()
-        }
-        .layoutWeight(1)
-
-        if (this.camPlan !== undefined) {
-          // Small preview so the user can see the camera is working (processed on device, never stored).
-          XComponent({ type: XComponentType.SURFACE, controller: this.xController })
-            .onLoad(() => {
-              this.previewSurfaceId = this.xController.getXComponentSurfaceId();
-              this.startCamera();
-            })
-            .width(72)
-            // Sensor profiles are landscape; the phone is portrait.
-            .aspectRatio(this.camPlan.preview.height / this.camPlan.preview.width)
-            .borderRadius(12)
-            .accessibilityText('Camera preview')
-        }
+  /** Fixed bottom legend: which face gesture does what for this profile. */
+  @Builder
+  gestureLegend() {
+    Column({ space: 4 }) {
+      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center, alignItems: ItemAlign.Center }) {
+        ForEach(this.legend(), (b: ActionBinding) => {
+          Row({ space: 5 }) {
+            Text(gestureLabel(b.gesture).toUpperCase())
+              .fontSize(10)
+              .letterSpacing(0.8)
+              .fontColor(Palette.FAINT)
+            Text(actionLabel(b.action))
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Palette.TEXT)
+          }
+          .margin({ left: 8, right: 8, top: 2, bottom: 2 })
+        }, (b: ActionBinding) => `${b.gesture}-${b.action}`)
       }
       .width('100%')
-      .alignItems(VerticalAlign.Top)
 
-      if (this.confirming !== undefined) {
-        this.confirmView(this.confirming)
-      } else {
-        this.grid()
-      }
-
-      Column({ space: 4 }) {
-        Text(this.hintText())
-          .fontSize(13)
+      if (this.lastInput.length > 0) {
+        Text(`Last · ${this.lastInput}`)
+          .fontSize(11)
           .fontColor(Palette.MUTED)
-          .textAlign(TextAlign.Center)
-        if (this.lastInput.length > 0) {
-          Text(`Last gesture: ${this.lastInput}`)
-            .fontSize(12)
-            .fontColor(Palette.MUTED)
-        }
-      }
-      .width('100%')
-
-      // Simulation buttons only when enabled in caregiver settings (off by default), never on their own.
-      if (this.showMock) {
-        MockPanel({ gestures: enabledGesturesOf(this.profile) })
       }
     }
     .width('100%')
+    .padding({ left: 12, right: 12, top: 10, bottom: 18 })
+    .backgroundColor(Palette.SURFACE)
+    .border({ width: { top: 1 }, color: Palette.BORDER })
+  }
+
+  build() {
+    Column() {
+      this.header()
+
+      Column({ space: 12 }) {
+        this.readout()
+        if (this.confirming !== undefined) {
+          this.confirmView(this.confirming)
+        } else {
+          this.grid()
+        }
+        // Simulation buttons only when enabled in caregiver settings (off by default), never on their own.
+        if (this.showMock) {
+          MockPanel({ gestures: enabledGesturesOf(this.profile) })
+        }
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+
+      this.gestureLegend()
+    }
+    .width('100%')
     .height('100%')
-    .padding({ left: 16, right: 16, top: 44, bottom: 18 })
     .backgroundColor(Palette.BG)
   }
 }
 
-/** Status pill. A @Component with @Prop (not a @Builder with value params) so it refreshes when its label changes. */
+/**
+ * Scan progress: fills once over the scan interval. Created fresh each time the focus moves
+ * (it only exists inside the focused option), so it always restarts from zero.
+ */
 @Component
-struct StatusChip {
-  @Prop label: string = '';
-  @Prop dot: string = '';
+struct ProgressLine {
+  @Prop durationMs: number = 2000;
+  @Prop tint: string = '#111315';
+  @Prop track: ResourceColor = Color.Transparent;
+  @State fill: number = 0;
+
+  aboutToAppear(): void {
+    setTimeout(() => {
+      this.getUIContext().animateTo({ duration: Math.max(200, this.durationMs - 80), curve: Curve.Linear }, () => {
+        this.fill = 100;
+      });
+    }, 40);
+  }
 
   build() {
-    Row({ space: 6 }) {
-      Circle({ width: 8, height: 8 })
-        .fill(this.dot)
-      Text(this.label)
-        .fontSize(13)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(Palette.TEXT)
+    Row() {
+      Row()
+        .width(`${this.fill}%`)
+        .height('100%')
+        .backgroundColor(this.tint)
     }
-    .padding({ left: 10, right: 12, top: 6, bottom: 6 })
-    .margin({ right: 8, bottom: 6 })
-    .backgroundColor(Palette.SURFACE)
-    .borderRadius(16)
+    .width('100%')
+    .height('100%')
+    .backgroundColor(this.track)
   }
 }
