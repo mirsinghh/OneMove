@@ -17,7 +17,7 @@ const STATE_CALIBRATING = 3;
 
 /** Gestures the native engine can detect today (the others in Models.Gestures are not implemented yet). */
 export const ENGINE_GESTURES: string[] = [Gestures.HEAD_LEFT, Gestures.HEAD_RIGHT, Gestures.MOUTH_OPEN,
-  Gestures.EYES_CLOSED];
+  Gestures.EYES_CLOSED, Gestures.HEAD_UP, Gestures.HEAD_DOWN];
 
 /**
  * Bridge between the native vision engine (group 1) and the app's GestureBus (group 2).
@@ -91,8 +91,9 @@ export class NativeEngineService {
           g.enabled = false;
           return;
         }
-        // A calibrated profile may disable a gesture the person cannot do reliably: keep that.
-        g.enabled = (hasSaved ? g.enabled : true) && tmpl.enabled;
+        // Keep what the engine decided: a calibrated profile switches off gestures the person cannot do
+        // reliably, and gestures that need calibration (HEAD_UP/DOWN) stay off until they are calibrated.
+        g.enabled = g.enabled && tmpl.enabled;
         if (!hasSaved) {
           g.holdMs = tmpl.holdMs;
           g.cooldownMs = tmpl.cooldownMs;

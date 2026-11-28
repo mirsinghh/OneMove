@@ -12,6 +12,8 @@ const char *GestureName(Gesture g)
         case Gesture::HeadRight: return "HEAD_RIGHT";
         case Gesture::MouthOpen: return "MOUTH_OPEN";
         case Gesture::EyesClosed: return "EYES_CLOSED";
+        case Gesture::HeadUp: return "HEAD_UP";
+        case Gesture::HeadDown: return "HEAD_DOWN";
     }
     return "UNKNOWN";
 }
@@ -32,6 +34,11 @@ bool GestureActivatesBelow(Gesture g)
     return g == Gesture::EyesClosed;
 }
 
+bool GestureNeedsCalibration(Gesture g)
+{
+    return g == Gesture::HeadUp || g == Gesture::HeadDown;
+}
+
 GestureParams DefaultParams(Gesture g)
 {
     GestureParams p;
@@ -44,6 +51,13 @@ GestureParams DefaultParams(Gesture g)
         case Gesture::MouthOpen:
             p.baseline = 0.02f; p.activationThreshold = 0.30f; p.releaseThreshold = 0.15f;
             p.holdMs = 300; p.cooldownMs = 800;
+            break;
+        case Gesture::HeadUp:
+        case Gesture::HeadDown:
+            // Reposo 0 solo es un punto de partida: el reposo real sale de la calibracion (desactivados hasta entonces).
+            p.baseline = 0.0f; p.activationThreshold = 12.0f; p.releaseThreshold = 6.0f;
+            p.holdMs = 300; p.cooldownMs = 800;
+            p.enabled = false;
             break;
         case Gesture::EyesClosed:
             // Debe superar con holgura un parpadeo natural (~100-400 ms).
@@ -63,6 +77,8 @@ void ComputeSignals(const FaceFeatures &f, bool imageMirrored, float out[kGestur
     out[static_cast<int>(Gesture::HeadRight)] = userYaw;
     out[static_cast<int>(Gesture::MouthOpen)] = f.mar;
     out[static_cast<int>(Gesture::EyesClosed)] = std::max(f.earA, f.earB);
+    out[static_cast<int>(Gesture::HeadUp)] = f.pitchDeg;
+    out[static_cast<int>(Gesture::HeadDown)] = -f.pitchDeg;
 }
 
 GestureTracker::GestureTracker()

@@ -37,6 +37,9 @@ constexpr int kMouthCornerA = 78;   // lado del ojo A
 constexpr int kMouthCornerB = 308;  // lado del ojo B
 
 constexpr int kNoseTip = 1;
+constexpr int kForehead = 10;   // parte alta de la frente (ovalo facial)
+constexpr int kChin = 152;       // barbilla (ovalo facial)
+
 constexpr int kFaceEdgeA = 234;  // borde del ovalo, lado A
 constexpr int kFaceEdgeB = 454;  // borde del ovalo, lado B
 

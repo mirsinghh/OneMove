@@ -8,6 +8,10 @@ export function gestureLabel(g: string): string {
       return 'Head left';
     case Gestures.HEAD_RIGHT:
       return 'Head right';
+    case Gestures.HEAD_UP:
+      return 'Head up';
+    case Gestures.HEAD_DOWN:
+      return 'Head down (nod)';
     case Gestures.MOUTH_OPEN:
       return 'Open mouth';
     case Gestures.WINK_LEFT:

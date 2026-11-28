@@ -7,6 +7,8 @@ export class Gestures {
   static readonly EYES_CLOSED: string = 'EYES_CLOSED';
   static readonly HEAD_LEFT: string = 'HEAD_LEFT';
   static readonly HEAD_RIGHT: string = 'HEAD_RIGHT';
+  static readonly HEAD_UP: string = 'HEAD_UP';
+  static readonly HEAD_DOWN: string = 'HEAD_DOWN';
   static readonly MOUTH_OPEN: string = 'MOUTH_OPEN';
   static readonly WINK_LEFT: string = 'WINK_LEFT';
   static readonly WINK_RIGHT: string = 'WINK_RIGHT';

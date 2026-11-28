@@ -70,6 +70,7 @@ La app pasa `context.resourceManager` en `initialize`.
 |---|---|---|
 | `EYES_CLOSED` | P0 | Cierre sostenido ≥ `holdMs`. **Nunca** un parpadeo natural. Es la selección por defecto (ELA) |
 | `HEAD_LEFT` / `HEAD_RIGHT` | P0 | Desde el punto de vista del usuario |
+| `HEAD_UP` / `HEAD_DOWN` | P1 | Inclinación vertical (pitch, estimada con z). **Requieren calibración**: arrancan desactivados |
 | `MOUTH_OPEN` | P0 | |
 | `WINK_LEFT` / `WINK_RIGHT` | P1 | Un solo ojo; importante para usuarios tras un ictus (un lado más débil) |
 | `GAZE_LEFT` / `GAZE_RIGHT` / `GAZE_UP` | P1 | Solo si es fiable |

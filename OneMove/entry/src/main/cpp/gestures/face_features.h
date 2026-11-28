@@ -18,6 +18,10 @@ struct FaceFeatures {
     float earA = 0;         // apertura del ojo A (33), ~0.3 abierto y ~0.1 o menos cerrado (por comprobar con datos reales)
     float earB = 0;         // apertura del ojo B (263)
     float mar = 0;          // apertura de la boca: labios internos 13-14 sobre ancho 78-308
+    // Inclinacion arriba/abajo estimada con la profundidad (z) de la frente (10) y la barbilla (152) sobre su
+    // separacion en el eje vertical de la cara: + = mirando hacia ARRIBA, - = hacia abajo. APROXIMADA y con un
+    // desfase propio de cada persona y de como sujeta el telefono: por eso HEAD_UP/DOWN requieren calibracion.
+    float pitchDeg = 0;
 };
 
 // `lm`: kMeshLandmarkCount puntos (x, y, z) consecutivos en pixeles de la imagen (la z no se usa todavia).

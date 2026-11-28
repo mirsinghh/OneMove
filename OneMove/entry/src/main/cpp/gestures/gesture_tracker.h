@@ -11,6 +11,9 @@
 //   HEAD_LEFT / HEAD_RIGHT : giro estimado de la cabeza en GRADOS hacia ese lado, visto desde el USUARIO.
 //   MOUTH_OPEN             : MAR = apertura de labios internos / ancho de boca (sin unidades).
 //   EYES_CLOSED            : EAR del ojo MAS ABIERTO (sin unidades); se activa por DEBAJO del umbral.
+//   HEAD_UP / HEAD_DOWN    : inclinacion estimada de la cabeza en GRADOS hacia arriba / abajo. Su reposo depende de
+//                            la persona y del angulo del telefono, asi que NO tienen umbral fiable sin calibrar
+//                            (GestureNeedsCalibration): el motor los arranca desactivados.
 // Los valores por defecto son PROVISIONALES: salen de pruebas informales, no de una poblacion.
 
 #include <cstdint>
@@ -21,14 +24,17 @@
 
 namespace motionaccess {
 
-enum class Gesture : int { HeadLeft = 0, HeadRight = 1, MouthOpen = 2, EyesClosed = 3 };
-constexpr int kGestureCount = 4;
+enum class Gesture : int { HeadLeft = 0, HeadRight = 1, MouthOpen = 2, EyesClosed = 3, HeadUp = 4, HeadDown = 5 };
+constexpr int kGestureCount = 6;
 
 const char *GestureName(Gesture g);                         // "HEAD_LEFT", ...
 bool GestureFromName(const std::string &name, Gesture *g);  // false si no se conoce
 
 // true si el gesto se activa cuando la senal BAJA del umbral (solo EYES_CLOSED).
 bool GestureActivatesBelow(Gesture g);
+
+// true si el valor de reposo de la senal depende de cada persona/montaje: arrancan desactivados hasta calibrar.
+bool GestureNeedsCalibration(Gesture g);
 
 struct GestureParams {
     bool enabled = true;

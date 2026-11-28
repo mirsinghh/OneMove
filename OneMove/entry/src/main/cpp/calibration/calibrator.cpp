@@ -11,7 +11,9 @@ float MinDelta(Gesture g)
 {
     switch (g) {
         case Gesture::HeadLeft:
-        case Gesture::HeadRight: return 6.0f;   // grados
+        case Gesture::HeadRight:
+        case Gesture::HeadUp:
+        case Gesture::HeadDown: return 6.0f;   // grados
         case Gesture::MouthOpen: return 0.08f;  // MAR
         case Gesture::EyesClosed: return 0.06f; // EAR
     }
@@ -133,6 +135,7 @@ void Calibrator::Finish(const GestureParams current[kGestureCount], GestureParam
             const float delta = below ? (base - amp) : (amp - base);
             const float need = std::max(MinDelta(g), HasRest() ? 3.0f * restStd_[i] : 0.0f);
             if (delta >= need) {
+                p.enabled = true;  // calibrado con exito (los gestos que requieren calibracion arrancan desactivados)
                 p.baseline = base;
                 p.activationThreshold = base + dir * 0.55f * delta;
                 p.releaseThreshold = base + dir * 0.30f * delta;

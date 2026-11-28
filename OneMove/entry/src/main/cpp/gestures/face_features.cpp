@@ -75,6 +75,15 @@ bool ComputeFaceFeatures(const float *lm, FaceFeatures *out)
                     lm::kEyeALower2);
     out->earB = Ear(lm, lm::kEyeBOuter, lm::kEyeBInner, lm::kEyeBUpper1, lm::kEyeBLower1, lm::kEyeBUpper2,
                     lm::kEyeBLower2);
+    // Eje vertical de la cara (perpendicular al eje de los ojos, hacia abajo en la imagen).
+    const float vx = -uy;
+    const float vy = ux;
+    const float fx = lm[lm::kForehead * 3], fy = lm[lm::kForehead * 3 + 1], fz = lm[lm::kForehead * 3 + 2];
+    const float cx = lm[lm::kChin * 3], cy = lm[lm::kChin * 3 + 1], cz = lm[lm::kChin * 3 + 2];
+    const float faceHeight = (cx - fx) * vx + (cy - fy) * vy;
+    if (!(faceHeight > 0.5f * eyeDist)) return false;  // frente/barbilla invertidas o degeneradas
+    // z menor = mas cerca de la camara. Mirando arriba la barbilla se acerca y la frente se aleja.
+    out->pitchDeg = std::atan2(fz - cz, faceHeight) * kRadToDeg;
     out->mar = Dist(At(lm, lm::kInnerLipUpper), At(lm, lm::kInnerLipLower)) / mouthW;
     out->valid = true;
     return true;
