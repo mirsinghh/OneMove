@@ -69,7 +69,6 @@ struct ProfileEditor {
   @State communication: string = '';
   @State contactName: string = '';
   @State contactPhone: string = '';
-  @State notes: string = '';
   @State saveError: string = '';
   @State calibratedAt: number = 0;
   @State existsOnDevice: boolean = false;
@@ -127,7 +126,6 @@ struct ProfileEditor {
     this.communication = info.communication ?? '';
     this.contactName = info.emergencyContactName ?? '';
     this.contactPhone = info.emergencyContactPhone ?? '';
-    this.notes = info.notes ?? '';
   }
 
   private touch(): void {
@@ -141,8 +139,7 @@ struct ProfileEditor {
       abilities: this.abilities.trim(),
       communication: this.communication.trim(),
       emergencyContactName: this.contactName.trim(),
-      emergencyContactPhone: this.contactPhone.trim(),
-      notes: this.notes.trim()
+      emergencyContactPhone: this.contactPhone.trim()
     };
   }
 
@@ -475,17 +472,6 @@ struct ProfileEditor {
           .layoutWeight(1)
         }
         .width('100%')
-        this.fieldLabel('Other notes (optional)')
-        TextArea({ text: this.notes, placeholder: 'Allergies, routines, anything a carer should know' })
-          .maxLength(400)
-          .height(70)
-          .areaStyle()
-          .onChange((v: string) => {
-            if (v !== this.notes) {
-              this.notes = v;
-              this.touch();
-            }
-          })
         Text('Stored only on this device. Never sent to the caregiver link or anywhere else.')
           .fontSize(12)
           .fontColor(Palette.MUTED)

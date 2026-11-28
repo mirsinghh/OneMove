@@ -120,7 +120,6 @@ export interface PatientInfo {
   communication?: string;
   emergencyContactName?: string;
   emergencyContactPhone?: string;
-  notes?: string;
 }
 
 /** Visual family of a message: drives its colour (urgent = red, need = blue, comfort = yellow, ok = green). */
