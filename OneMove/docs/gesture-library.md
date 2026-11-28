@@ -25,3 +25,11 @@ No es una valoración médica: «Útil para» solo dice a quién suele resultar 
   orden (`holdMs`). El paso «voluntario vs involuntario» del plan añadirá un segundo filtro sobre esto.
 - El guiño derecho se probó como SELECT del perfil de Leo y se descartó: poco fiable y el motor no lo detecta.
 - Los tiempos son los de partida; la calibración y el perfil de la persona pueden cambiarlos.
+
+## Perfiles por persona (acciones personalizables)
+Caregiver > «Customize a copy» / «New profile» abre `pages/ProfileEditor`: nombre, modo de navegación (automático
+o directo), segundos por opción, posición de la rejilla y la lista **gesto → acción** (Select, Next, Previous, Back,
+Pause, Resume). Los perfiles se guardan en el dispositivo (`ProfileService`, Preferences); las plantillas de
+fábrica (Anna, Leo) no se modifican, se copian. `engine/ProfileValidation.ets` impide guardar un perfil que dejaría
+a la persona sin poder seleccionar (ningún gesto en «Select», o navegación directa sin «Next»/«Previous») y avisa
+cuando se usa para seleccionar un gesto fácil de activar sin querer o que aún necesita calibración.

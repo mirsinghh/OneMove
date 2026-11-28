@@ -12,7 +12,7 @@ import { localIPv4 } from '../services/NetInfo';
 struct Caregiver {
   @State activeId: string = profileService.active().id;
   @State showMock: boolean = profileService.isMockPanelVisible();
-  private profiles: UserProfile[] = profileService.profiles();
+  @State profiles: UserProfile[] = profileService.profiles();
   @State calibrated: boolean = profileService.getCalibration(profileService.active().id).length > 0;
   @State localAddress: string = '';
   @State linkedCaregivers: number = careLinkServer.connectedCaregivers();
@@ -27,6 +27,10 @@ struct Caregiver {
   }
 
   onPageShow(): void {
+    this.profiles = profileService.profiles();
+    if (profileService.find(this.activeId) === undefined) {
+      this.activeId = profileService.active().id;
+    }
     this.calibrated = profileService.getCalibration(this.activeId).length > 0;
   }
 
@@ -97,6 +101,26 @@ struct Caregiver {
       .padding(10)
       .backgroundColor(Palette.BG)
       .borderRadius(12)
+      Row({ space: 16 }) {
+        if (profileService.isCustom(p.id)) {
+          Text('Edit')
+            .fontSize(15)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Palette.BLUE)
+            .padding(6)
+            .onClick(() => this.getUIContext().getRouter().pushUrl({
+              url: 'pages/ProfileEditor', params: { mode: 'edit', id: p.id }
+            }))
+        }
+        Text(profileService.isCustom(p.id) ? 'Duplicate' : 'Customize a copy')
+          .fontSize(15)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.BLUE)
+          .padding(6)
+          .onClick(() => this.getUIContext().getRouter().pushUrl({
+            url: 'pages/ProfileEditor', params: { mode: 'copy', id: p.id }
+          }))
+      }
     }
     .alignItems(HorizontalAlign.Start)
     .width('100%')
@@ -151,7 +175,9 @@ struct Caregiver {
         this.sectionTitle('PROFILES · TAP ONE TO ACTIVATE')
         ForEach(this.profiles, (p: UserProfile) => {
           this.profileCard(p)
-        }, (p: UserProfile) => p.id)
+        }, (p: UserProfile) => `${p.id}-${p.name}-${p.bindings.length}`)
+        this.secondaryButton('New profile',
+          () => this.getUIContext().getRouter().pushUrl({ url: 'pages/ProfileEditor', params: { mode: 'new', id: '' } }))
 
         this.sectionTitle('SETTINGS')
         Row() {
