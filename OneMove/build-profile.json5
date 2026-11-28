@@ -1,24 +1,13 @@
 {
   "app": {
-    "signingConfigs": [
-      {
-        "name": "default",
-        "type": "HarmonyOS",
-        "material": {
-          "certpath": "C:\\Users\\JasminePC\\.ohos\\config\\default_OneMove_4M-lA7Oqo5bRbEUpwN-n8EXOQxm7gdIFm9swkPSiegc=.cer",
-          "keyAlias": "debugKey",
-          "keyPassword": "0000001BF72D2CF683D4BBD691B2D0206AC266597F9BB380A126251D48D7B29CC9F45FE341EFAB0D681375",
-          "profile": "C:\\Users\\JasminePC\\.ohos\\config\\default_OneMove_4M-lA7Oqo5bRbEUpwN-n8EXOQxm7gdIFm9swkPSiegc=.p7b",
-          "signAlg": "SHA256withECDSA",
-          "storeFile": "C:\\Users\\JasminePC\\.ohos\\config\\default_OneMove_4M-lA7Oqo5bRbEUpwN-n8EXOQxm7gdIFm9swkPSiegc=.p12",
-          "storePassword": "0000001B47CEFE2814997ADC0C0C2AF69C4D2B3BE27EBDCF0941C9ADBF84FCE636AC699C967B798DAB6441"
-        }
-      }
-    ],
+    // Signing is local to each developer (DevEco Studio > Project Structure > Signing Configs >
+    // Automatically generate signature). Never commit it: run
+    //   git update-index --skip-worktree OneMove/build-profile.json5
+    // after signing so DevEco's changes stay on your machine.
+    "signingConfigs": [],
     "products": [
       {
         "name": "default",
-        "signingConfig": "default",
         "targetSdkVersion": "6.1.1(24)",
         "compatibleSdkVersion": "6.1.0(23)",
         "runtimeOS": "HarmonyOS",
