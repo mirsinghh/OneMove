@@ -31,6 +31,7 @@ struct Alert {
   private unsubscribe: (() => void) | undefined = undefined;
   private mapper: ActionMapper = new ActionMapper(profileService.active());
   @State caregiverComing: boolean = false;
+  @State pulse: boolean = false;
   @State caregiversLinked: number = careLinkServer.connectedCaregivers();
   private alertId: string = '';
   private closed: boolean = false;
@@ -165,19 +166,35 @@ struct Alert {
         .backgroundColor(toneTint(this.msg.tone))
         .borderRadius(14)
 
-        Column() {
-          Image(iconFor(this.msg.icon))
-            .width(48)
-            .height(48)
-            .fillColor(this.msg.tone === 'comfort' ? Palette.TEXT : toneAccent(this.msg.tone))
+        Stack() {
+          // Halo pulses while nobody has reacted yet: the only looping motion in the app.
+          if (!this.caregiverComing) {
+            Circle({ width: 96, height: 96 })
+              .fill(toneAccent(this.msg.tone))
+              .opacity(this.pulse ? 0 : 0.22)
+              .scale({ x: this.pulse ? 1.45 : 1, y: this.pulse ? 1.45 : 1 })
+              .onAppear(() => {
+                this.getUIContext().animateTo({ duration: 1500, curve: Curve.EaseOut, iterations: -1 }, () => {
+                  this.pulse = true;
+                });
+              })
+          }
+          Column() {
+            Image(iconFor(this.msg.icon))
+              .width(48)
+              .height(48)
+              .fillColor(this.msg.tone === 'comfort' ? Palette.TEXT : toneAccent(this.msg.tone))
+          }
+          .width(96)
+          .height(96)
+          .borderRadius(48)
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor(toneTint(this.msg.tone))
+          .border({ width: 1, color: Palette.BORDER })
         }
-        .width(96)
-        .height(96)
-        .borderRadius(48)
-        .justifyContent(FlexAlign.Center)
-        .backgroundColor(toneTint(this.msg.tone))
-        .border({ width: 1, color: Palette.BORDER })
-        .margin({ top: 22, bottom: 20 })
+        .width(140)
+        .height(140)
+        .margin({ top: 8, bottom: 6 })
 
         Text(this.msg.text)
           .fontSize(32)
@@ -227,6 +244,7 @@ struct Alert {
           Text(this.statusLine())
             .fontSize(13)
             .fontColor(this.caregiverComing ? Palette.GREEN : Palette.MUTED)
+            .animation({ duration: 250 })
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -269,6 +287,7 @@ struct Alert {
         .backgroundColor(Palette.SURFACE)
         .borderRadius(12)
         .border({ width: 1, color: Palette.BORDER })
+        .transition(TransitionEffect.OPACITY.animation({ duration: 250 }))
       }
 
       Blank()

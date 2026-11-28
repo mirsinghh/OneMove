@@ -347,7 +347,7 @@ struct Index {
         .letterSpacing(1)
         .fontColor(Palette.FAINT)
       Text(`“${this.focusText()}”`)
-        .fontSize(14)
+        .fontSize(16)
         .fontWeight(FontWeight.Medium)
         .fontColor(Palette.TEXT)
         .maxLines(1)
@@ -371,28 +371,53 @@ struct Index {
     .border({ width: 1, color: Palette.BORDER })
   }
 
+  // Tile colours. Focused tile is inverted (dark), so it reads from across the room;
+  // urgent tiles keep a light red surface so they are found first.
+  private tileBg(msg: CareMessage, index: number): string {
+    if (this.focus === index) {
+      return Palette.INK;
+    }
+    return msg.urgent ? Palette.RED_LIGHT : Palette.SURFACE;
+  }
+
+  private tileInk(index: number): string {
+    return this.focus === index ? '#FFFFFF' : Palette.TEXT;
+  }
+
+  private tileIcon(msg: CareMessage, index: number): string {
+    if (this.focus === index) {
+      return '#FFFFFF';
+    }
+    return msg.urgent ? Palette.RED : Palette.TEXT;
+  }
+
+  private tileLabel(msg: CareMessage, index: number): string {
+    if (this.focus === index) {
+      return msg.urgent ? '#FCA5A5' : '#D1D5DB';
+    }
+    return toneAccent(msg.tone);
+  }
+
   @Builder
   messageTile(msg: CareMessage, index: number) {
     Stack({ alignContent: Alignment.Bottom }) {
       Column() {
-        Row() {
-          Row({ space: 5 }) {
-            Circle({ width: 6, height: 6 })
-              .fill(toneAccent(msg.tone))
-            Text(toneLabel(msg.tone).toUpperCase())
-              .fontSize(10)
-              .fontWeight(FontWeight.Medium)
-              .letterSpacing(0.8)
-              .fontColor(toneAccent(msg.tone))
-          }
+        Row({ space: 5 }) {
+          Circle({ width: 6, height: 6 })
+            .fill(this.tileLabel(msg, index))
+          Text(toneLabel(msg.tone).toUpperCase())
+            .fontSize(10)
+            .fontWeight(FontWeight.Medium)
+            .letterSpacing(0.8)
+            .fontColor(this.tileLabel(msg, index))
         }
         .width('100%')
 
         Column() {
           Image(iconFor(msg.icon))
-            .width(this.profile.layoutSide === 'center' ? 34 : 30)
-            .height(this.profile.layoutSide === 'center' ? 34 : 30)
-            .fillColor(Palette.TEXT)
+            .width(this.profile.layoutSide === 'center' ? 42 : 38)
+            .height(this.profile.layoutSide === 'center' ? 42 : 38)
+            .fillColor(this.tileIcon(msg, index))
             .objectFit(ImageFit.Contain)
         }
         .width('100%')
@@ -403,13 +428,13 @@ struct Index {
         // Shrinks to fit instead of overflowing; never splits words (harder to read with aphasia).
         Text(msg.text)
           .width('100%')
-          .maxFontSize(16)
-          .minFontSize(11)
+          .maxFontSize(20)
+          .minFontSize(12)
           .maxLines(3)
           .heightAdaptivePolicy(TextHeightAdaptivePolicy.LAYOUT_CONSTRAINT_FIRST)
           .wordBreak(WordBreak.NORMAL)
           .fontWeight(FontWeight.Medium)
-          .fontColor(Palette.TEXT)
+          .fontColor(this.tileInk(index))
           .textAlign(TextAlign.Start)
       }
       .width('100%')
@@ -419,29 +444,33 @@ struct Index {
       if (this.focus === index) {
         if (this.scanRunning()) {
           Column() {
-            ProgressLine({ durationMs: this.profile.scanIntervalMs, tint: Palette.FOCUS, track: Palette.SURFACE_ALT })
+            ProgressLine({ durationMs: this.profile.scanIntervalMs, tint: '#FFFFFF', track: '#33FFFFFF' })
           }
           .width('100%')
-          .height(3)
+          .height(4)
         } else {
           Row()
             .width('100%')
-            .height(3)
-            .backgroundColor(Palette.FOCUS)
+            .height(4)
+            .backgroundColor('#FFFFFF')
         }
       }
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(Palette.SURFACE)
+    .backgroundColor(this.tileBg(msg, index))
     .borderRadius(12)
-    // Focus: dark outer ring + white inner ring + scale + progress line (not colour-only).
-    .border({ width: this.focus === index ? 2 : 1, color: this.focus === index ? '#FFFFFF' : Palette.BORDER })
+    // Focus: inverted tile + white inner ring + dark outer ring + scale + progress line (not colour-only).
+    .border({
+      width: this.focus === index ? 2 : 1,
+      color: this.focus === index ? '#FFFFFF' : (msg.urgent ? '#FECACA' : Palette.BORDER)
+    })
     .outline({ width: this.focus === index ? 2.5 : 0, color: Palette.FOCUS, radius: 14 })
     .scale({ x: this.focus === index ? 1.04 : 1, y: this.focus === index ? 1.04 : 1 })
     .zIndex(this.focus === index ? 1 : 0)
-    .shadow(this.focus === index ? { radius: 14, color: '#1F000000', offsetY: 4 } :
+    .shadow(this.focus === index ? { radius: 16, color: '#29000000', offsetY: 6 } :
       { radius: 0, color: Color.Transparent })
+    // Motion that carries meaning only: the focus visibly travels between tiles.
     .animation({ duration: 160, curve: Curve.EaseOut })
     .accessibilityText(`${msg.text}${msg.urgent ? ', urgent' : ''}`)
     .onClick(() => {
@@ -449,7 +478,6 @@ struct Index {
       this.select();
     })
   }
-
   @Builder
   grid() {
     Row() {
@@ -472,6 +500,7 @@ struct Index {
     .layoutWeight(1)
     .justifyContent(this.profile.layoutSide === 'left' ? FlexAlign.Start :
       (this.profile.layoutSide === 'right' ? FlexAlign.End : FlexAlign.Center))
+    .transition(TransitionEffect.OPACITY.animation({ duration: 180, curve: Curve.EaseOut }))
   }
 
   @Builder
@@ -616,6 +645,9 @@ struct Index {
     .width('100%')
     .layoutWeight(1)
     .justifyContent(FlexAlign.Center)
+    // Screen change grid -> question: short fade + scale so the switch is noticed, not decorative.
+    .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }))
+      .animation({ duration: 220, curve: Curve.EaseOut }))
   }
 
   /** Fixed bottom legend: which face gesture does what for this profile. */
