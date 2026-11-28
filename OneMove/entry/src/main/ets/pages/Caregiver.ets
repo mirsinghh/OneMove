@@ -461,7 +461,6 @@ struct Caregiver {
               }
             }
             .width('100%')
-
           }
           .alignItems(HorizontalAlign.Start)
           .width('100%')
