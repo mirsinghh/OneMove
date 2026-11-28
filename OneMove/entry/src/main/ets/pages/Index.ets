@@ -4,7 +4,8 @@ import { DEFAULT_MESSAGES } from '../models/Defaults';
 import { ActionBinding, Actions, CareMessage, GestureEvent, NavigationModes, UserProfile } from '../models/Models';
 import { gestureBus } from '../services/GestureBus';
 import { profileService } from '../services/ProfileService';
-import { actionLabel, gestureLabel, modeLabel, Palette } from '../components/Labels';
+import { actionLabel, gestureLabel, modeLabel, Palette, toneColor, toneInk } from '../components/Labels';
+import { iconFor } from '../components/Icons';
 import { MockPanel } from '../components/MockPanel';
 
 const CONFIRM_SEND: number = 0;
@@ -151,46 +152,73 @@ struct Index {
       .join('  ·  ');
   }
 
+
   @Builder
   header() {
-    Row() {
+    Row({ space: 12 }) {
       Column({ space: 2 }) {
+        Text('OneMove')
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.MUTED)
+          .letterSpacing(1)
         Text(this.profile.name)
-          .fontSize(22)
+          .fontSize(28)
           .fontWeight(FontWeight.Bold)
           .fontColor(Palette.TEXT)
-        Text(modeLabel(this.profile.navigationMode))
-          .fontSize(14)
-          .fontColor(Palette.MUTED)
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
-      Button('⚙ Cuidador')
-        .fontSize(14)
-        .height(36)
-        .backgroundColor('#E4E7EC')
-        .fontColor(Palette.TEXT)
-        .onClick(() => this.getUIContext().getRouter().pushUrl({ url: 'pages/Caregiver' }))
+      Row({ space: 6 }) {
+        Image(iconFor('sliders'))
+          .width(18)
+          .height(18)
+          .fillColor(Palette.TEXT)
+        Text('Cuidador')
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.TEXT)
+      }
+      .padding({ left: 14, right: 14, top: 9, bottom: 9 })
+      .backgroundColor(Palette.SURFACE)
+      .borderRadius(20)
+      .border({ width: 1, color: Palette.BORDER })
+      .accessibilityText('Modo cuidador')
+      .onClick(() => this.getUIContext().getRouter().pushUrl({ url: 'pages/Caregiver' }))
     }
     .width('100%')
   }
 
   @Builder
+  statusChip(label: string, dot: string) {
+    Row({ space: 6 }) {
+      Circle({ width: 8, height: 8 })
+        .fill(dot)
+      Text(label)
+        .fontSize(13)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(Palette.TEXT)
+    }
+    .padding({ left: 10, right: 12, top: 6, bottom: 6 })
+    .backgroundColor(Palette.SURFACE)
+    .borderRadius(16)
+  }
+
+  @Builder
   statusBar() {
     Row({ space: 8 }) {
-      Text(this.tracking ? '● Te veo' : '⚠ No te veo: selección en pausa')
-        .fontSize(15)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(this.tracking ? Palette.OK : Palette.URGENT)
+      this.statusChip(this.tracking ? 'Te veo' : 'No te veo · en pausa',
+        this.tracking ? Palette.GREEN : Palette.RED)
+      this.statusChip(modeLabel(this.profile.navigationMode), Palette.MUTED)
       if (gestureBus.isSimulated()) {
         Text('SIMULADO')
-          .fontSize(12)
+          .fontSize(11)
           .fontWeight(FontWeight.Bold)
-          .fontColor(Color.White)
-          .backgroundColor(Palette.MOCK)
-          .borderRadius(6)
-          .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+          .letterSpacing(1)
+          .fontColor(Palette.MOCK)
+          .padding({ left: 8, right: 8, top: 5, bottom: 5 })
+          .border({ width: 1, color: Palette.MOCK, radius: 14 })
       }
     }
     .width('100%')
@@ -198,40 +226,54 @@ struct Index {
 
   @Builder
   messageTile(msg: CareMessage, index: number) {
-    Column({ space: 4 }) {
-      Text(msg.icon)
-        .fontSize(this.profile.layoutSide === 'center' ? 38 : 32)
-      // Text takes the remaining height and shrinks its font to fit instead of overflowing.
-      Text(msg.text)
-        .layoutWeight(1)
-        .width('100%')
-        .maxFontSize(17)
-        .minFontSize(10)
-        .maxLines(3)
-        .heightAdaptivePolicy(TextHeightAdaptivePolicy.LAYOUT_CONSTRAINT_FIRST)
-        .wordBreak(WordBreak.NORMAL) // never split words: harder to read with aphasia
-        .fontWeight(FontWeight.Medium)
-        .fontColor(Palette.TEXT)
-        .textAlign(TextAlign.Center)
+    Stack({ alignContent: Alignment.TopEnd }) {
+      Column({ space: 8 }) {
+        Image(iconFor(msg.icon))
+          .width(this.profile.layoutSide === 'center' ? 52 : 44)
+          .height(this.profile.layoutSide === 'center' ? 52 : 44)
+          .fillColor(toneInk(msg.tone))
+          .objectFit(ImageFit.Contain)
+        // Text takes the remaining height and shrinks to fit instead of overflowing.
+        Text(msg.text)
+          .layoutWeight(1)
+          .width('100%')
+          .maxFontSize(17)
+          .minFontSize(11)
+          .maxLines(3)
+          .heightAdaptivePolicy(TextHeightAdaptivePolicy.LAYOUT_CONSTRAINT_FIRST)
+          .wordBreak(WordBreak.NORMAL) // never split words: harder to read with aphasia
+          .fontWeight(FontWeight.Bold)
+          .fontColor(toneInk(msg.tone))
+          .textAlign(TextAlign.Center)
+      }
+      .width('100%')
+      .height('100%')
+      .padding({ left: 8, right: 8, top: 20, bottom: 10 })
+      .justifyContent(FlexAlign.Start)
+
       if (msg.urgent) {
         Text('URGENTE')
-          .fontSize(11)
+          .fontSize(9)
           .fontWeight(FontWeight.Bold)
-          .fontColor(Palette.URGENT)
+          .letterSpacing(0.5)
+          .fontColor(Palette.RED)
+          .backgroundColor('#FFFFFF')
+          .borderRadius(8)
+          .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+          .margin(8)
       }
     }
-    .justifyContent(FlexAlign.Center)
     .width('100%')
     .height('100%')
-    .padding(6)
-    .backgroundColor(this.focus === index ? Palette.FOCUS_BG : Palette.CARD)
-    .border({
-      width: this.focus === index ? 6 : 1,
-      color: this.focus === index ? Palette.FOCUS_BORDER : Palette.CARD_BORDER,
-      radius: 18
-    })
-    .scale({ x: this.focus === index ? 1.04 : 1, y: this.focus === index ? 1.04 : 1 })
-    .animation({ duration: 150 })
+    .backgroundColor(toneColor(msg.tone))
+    .borderRadius(22)
+    // Focus: dark ring + scale + shadow (not colour-only). Colours stay at full contrast.
+    .border({ width: this.focus === index ? 6 : 0, color: Palette.FOCUS })
+    .scale({ x: this.focus === index ? 1.06 : 1, y: this.focus === index ? 1.06 : 1 })
+    .zIndex(this.focus === index ? 1 : 0)
+    .shadow(this.focus === index ? { radius: 18, color: '#33000000', offsetY: 6 } :
+      { radius: 0, color: Color.Transparent })
+    .animation({ duration: 180, curve: Curve.EaseOut })
     .accessibilityText(`${msg.text}${msg.urgent ? ', urgente' : ''}`)
     .onClick(() => {
       this.focus = index;
@@ -251,10 +293,10 @@ struct Index {
       }
       .columnsTemplate('1fr 1fr 1fr')
       .rowsTemplate('1fr 1fr 1fr')
-      .columnsGap(10)
-      .rowsGap(10)
+      .columnsGap(12)
+      .rowsGap(12)
       .padding(8) // room for the focused tile's scale-up
-      .width(this.profile.layoutSide === 'center' ? '100%' : '85%')
+      .width(this.profile.layoutSide === 'center' ? '100%' : '86%')
       .height('100%')
     }
     .width('100%')
@@ -264,35 +306,57 @@ struct Index {
   }
 
   @Builder
-  confirmOption(label: string, index: number, color: string) {
-    Text(label)
-      .fontSize(24)
-      .fontWeight(FontWeight.Bold)
-      .fontColor(this.focus === index ? Color.White : Palette.TEXT)
-      .textAlign(TextAlign.Center)
-      .width('100%')
-      .height(90)
-      .backgroundColor(this.focus === index ? color : Palette.CARD)
-      .border({ width: this.focus === index ? 6 : 1, color: this.focus === index ? Palette.FOCUS_BORDER :
-        Palette.CARD_BORDER, radius: 18 })
-      .onClick(() => {
-        this.focus = index;
-        this.select();
-      })
+  confirmOption(label: string, icon: string, index: number, color: string) {
+    Row({ space: 12 }) {
+      Image(iconFor(icon))
+        .width(28)
+        .height(28)
+        .fillColor('#FFFFFF')
+      Text(label)
+        .fontSize(22)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#FFFFFF')
+    }
+    .justifyContent(FlexAlign.Center)
+    .width('100%')
+    .height(84)
+    .backgroundColor(color)
+    .borderRadius(22)
+    .border({ width: this.focus === index ? 6 : 0, color: Palette.FOCUS })
+    .opacity(this.focus === index ? 1 : 0.6)
+    .scale({ x: this.focus === index ? 1.03 : 1, y: this.focus === index ? 1.03 : 1 })
+    .animation({ duration: 180, curve: Curve.EaseOut })
+    .onClick(() => {
+      this.focus = index;
+      this.select();
+    })
   }
 
   @Builder
   confirmView(msg: CareMessage) {
-    Column({ space: 16 }) {
-      Text(msg.icon)
-        .fontSize(72)
-      Text(`¿Enviar "${msg.text}"?`)
-        .fontSize(24)
-        .fontWeight(FontWeight.Bold)
+    Column({ space: 18 }) {
+      Column({ space: 14 }) {
+        Image(iconFor(msg.icon))
+          .width(84)
+          .height(84)
+          .fillColor(toneInk(msg.tone))
+        Text(msg.text)
+          .fontSize(28)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(toneInk(msg.tone))
+          .textAlign(TextAlign.Center)
+      }
+      .width('100%')
+      .padding({ top: 32, bottom: 32, left: 16, right: 16 })
+      .backgroundColor(toneColor(msg.tone))
+      .borderRadius(28)
+
+      Text('¿Enviar este aviso?')
+        .fontSize(20)
+        .fontWeight(FontWeight.Medium)
         .fontColor(Palette.TEXT)
-        .textAlign(TextAlign.Center)
-      this.confirmOption('✔ Sí, enviar', CONFIRM_SEND, Palette.OK)
-      this.confirmOption('✖ No, volver', CONFIRM_CANCEL, '#475467')
+      this.confirmOption('Sí, enviar', 'check', CONFIRM_SEND, Palette.GREEN)
+      this.confirmOption('No, volver', 'close', CONFIRM_CANCEL, Palette.INK)
     }
     .width('100%')
     .layoutWeight(1)
@@ -300,7 +364,7 @@ struct Index {
   }
 
   build() {
-    Column({ space: 10 }) {
+    Column({ space: 14 }) {
       this.header()
       this.statusBar()
 
@@ -310,23 +374,26 @@ struct Index {
         this.grid()
       }
 
-      Text(this.hintText())
-        .fontSize(13)
-        .fontColor(Palette.MUTED)
-        .textAlign(TextAlign.Center)
-        .width('100%')
-      if (this.lastInput.length > 0) {
-        Text(`Último gesto: ${this.lastInput}`)
+      Column({ space: 4 }) {
+        Text(this.hintText())
           .fontSize(13)
           .fontColor(Palette.MUTED)
+          .textAlign(TextAlign.Center)
+        if (this.lastInput.length > 0) {
+          Text(`Último gesto: ${this.lastInput}`)
+            .fontSize(12)
+            .fontColor(Palette.MUTED)
+        }
       }
+      .width('100%')
+
       if (this.showMock) {
         MockPanel({ gestures: enabledGesturesOf(this.profile) })
       }
     }
     .width('100%')
     .height('100%')
-    .padding({ left: 14, right: 14, top: 44, bottom: 20 })
+    .padding({ left: 16, right: 16, top: 44, bottom: 18 })
     .backgroundColor(Palette.BG)
   }
 }

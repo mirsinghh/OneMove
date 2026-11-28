@@ -4,7 +4,8 @@ import { ActionMapper } from '../engine/ActionMapper';
 import { Actions, CareMessage, GestureEvent } from '../models/Models';
 import { gestureBus } from '../services/GestureBus';
 import { profileService } from '../services/ProfileService';
-import { Palette } from '../components/Labels';
+import { Palette, toneColor, toneInk } from '../components/Labels';
+import { iconFor } from '../components/Icons';
 import { MockPanel } from '../components/MockPanel';
 
 const CANCEL_WINDOW_S: number = 5;
@@ -18,7 +19,7 @@ const VIBRATE_EVERY_MS: number = 2500;
 @Entry
 @Component
 struct Alert {
-  @State msg: CareMessage = { id: '', text: '', icon: '🔔', urgent: true };
+  @State msg: CareMessage = { id: '', text: '', icon: 'bell', tone: 'urgent', urgent: true };
   @State cancelLeft: number = CANCEL_WINDOW_S;
   @State sentAt: string = '';
   private showMock: boolean = profileService.isMockPanelVisible();
@@ -96,57 +97,85 @@ struct Alert {
   build() {
     Column({ space: 18 }) {
       Text(this.msg.urgent ? 'AVISO URGENTE' : 'AVISO')
-        .fontSize(22)
+        .fontSize(13)
         .fontWeight(FontWeight.Bold)
-        .fontColor(Color.White)
         .letterSpacing(2)
-      Text(this.msg.icon)
-        .fontSize(110)
-      Text(this.msg.text)
-        .fontSize(40)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(Color.White)
-        .textAlign(TextAlign.Center)
-      Text(`${this.profileName()} · ${this.sentAt}`)
-        .fontSize(20)
-        .fontColor('#FFE4E0')
-
-      if (this.cancelLeft > 0) {
-        Text(`¿Ha sido sin querer? Repite tu gesto de elegir para cancelar (${this.cancelLeft} s)`)
-          .fontSize(17)
-          .fontColor(Color.White)
-          .textAlign(TextAlign.Center)
-          .padding(12)
-          .backgroundColor('#00000033')
-          .borderRadius(12)
-      } else {
-        Text('Aviso activo en este dispositivo')
-          .fontSize(17)
-          .fontColor(Color.White)
-      }
+        .fontColor(toneColor(this.msg.tone))
+        .backgroundColor(toneInk(this.msg.tone))
+        .borderRadius(14)
+        .padding({ left: 12, right: 12, top: 5, bottom: 5 })
 
       Blank()
 
-      Button('✔ Atendido')
-        .fontSize(28)
+      Stack() {
+        Image(iconFor(this.msg.icon))
+          .width(96)
+          .height(96)
+          .fillColor(toneInk(this.msg.tone))
+      }
+      .width(176)
+      .height(176)
+      .borderRadius(88)
+      .backgroundColor(this.msg.tone === 'comfort' ? '#1F000000' : '#26FFFFFF')
+
+      Text(this.msg.text)
+        .fontSize(38)
         .fontWeight(FontWeight.Bold)
-        .width('100%')
-        .height(84)
-        .backgroundColor(Color.White)
-        .fontColor(Palette.URGENT)
-        .accessibilityText('Atendido. Cerrar el aviso')
-        .onClick(() => this.close())
+        .fontColor(toneInk(this.msg.tone))
+        .textAlign(TextAlign.Center)
+      Text(`${this.profileName()} · ${this.sentAt}`)
+        .fontSize(18)
+        .fontColor(toneInk(this.msg.tone))
+        .opacity(0.8)
+
+      Blank()
+
+      if (this.cancelLeft > 0) {
+        Text(`¿Ha sido sin querer? Repite tu gesto de elegir para cancelar · ${this.cancelLeft} s`)
+          .fontSize(15)
+          .fontColor(toneInk(this.msg.tone))
+          .textAlign(TextAlign.Center)
+          .width('100%')
+          .padding(14)
+          .backgroundColor(this.msg.tone === 'comfort' ? '#1F000000' : '#26FFFFFF')
+          .borderRadius(16)
+      } else {
+        Text('Aviso activo en este dispositivo')
+          .fontSize(15)
+          .fontColor(toneInk(this.msg.tone))
+          .opacity(0.85)
+      }
+
+      Row({ space: 12 }) {
+        Image(iconFor('check'))
+          .width(30)
+          .height(30)
+          .fillColor(this.msg.tone === 'comfort' ? '#FFFFFF' : toneColor(this.msg.tone))
+        Text('Atendido')
+          .fontSize(26)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(this.msg.tone === 'comfort' ? '#FFFFFF' : toneColor(this.msg.tone))
+      }
+      .justifyContent(FlexAlign.Center)
+      .width('100%')
+      .height(84)
+      .borderRadius(24)
+      .backgroundColor(this.msg.tone === 'comfort' ? Palette.INK : '#FFFFFF')
+      .accessibilityText('Atendido. Cerrar el aviso')
+      .onClick(() => this.close())
+
       Text('OneMove no es un dispositivo médico ni sustituye al 112.')
         .fontSize(12)
-        .fontColor('#FFE4E0')
+        .fontColor(toneInk(this.msg.tone))
+        .opacity(0.75)
       if (this.showMock && this.cancelLeft > 0) {
         MockPanel({ gestures: this.mapper.enabledGestures() })
       }
     }
     .width('100%')
     .height('100%')
-    .padding({ left: 20, right: 20, top: 70, bottom: 30 })
-    .backgroundColor(this.msg.urgent ? Palette.URGENT : '#B54708')
+    .padding({ left: 20, right: 20, top: 64, bottom: 28 })
+    .backgroundColor(toneColor(this.msg.tone))
   }
 
   private profileName(): string {

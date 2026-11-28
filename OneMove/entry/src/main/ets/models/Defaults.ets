@@ -19,15 +19,15 @@ function bind(g: string, action: string): ActionBinding {
 }
 
 export const DEFAULT_MESSAGES: CareMessage[] = [
-  { id: 'hurt', text: 'Me he hecho daño', icon: '🤕', urgent: true },
-  { id: 'pain', text: 'Tengo dolor', icon: '😣', urgent: true },
-  { id: 'come', text: 'Ven, por favor', icon: '🙋', urgent: true },
-  { id: 'toilet', text: 'Necesito ir al baño', icon: '🚻', urgent: false },
-  { id: 'thirsty', text: 'Tengo sed', icon: '🥤', urgent: false },
-  { id: 'hungry', text: 'Tengo hambre', icon: '🍽️', urgent: false },
-  { id: 'posture', text: 'Cámbiame de postura', icon: '🛏️', urgent: false },
-  { id: 'cold', text: 'Tengo frío / calor', icon: '🌡️', urgent: false },
-  { id: 'yes', text: 'Estoy bien, gracias', icon: '👍', urgent: false }
+  { id: 'hurt', text: 'Me he hecho daño', icon: 'bandage', tone: 'urgent', urgent: true },
+  { id: 'pain', text: 'Tengo dolor', icon: 'bolt', tone: 'urgent', urgent: true },
+  { id: 'come', text: 'Ven, por favor', icon: 'bell', tone: 'urgent', urgent: true },
+  { id: 'toilet', text: 'Necesito ir al baño', icon: 'wc', tone: 'need', urgent: false },
+  { id: 'thirsty', text: 'Tengo sed', icon: 'drink', tone: 'need', urgent: false },
+  { id: 'hungry', text: 'Tengo hambre', icon: 'food', tone: 'need', urgent: false },
+  { id: 'posture', text: 'Cámbiame de postura', icon: 'bed', tone: 'comfort', urgent: false },
+  { id: 'temperature', text: 'Tengo frío o calor', icon: 'thermo', tone: 'comfort', urgent: false },
+  { id: 'ok', text: 'Estoy bien', icon: 'check_circle', tone: 'ok', urgent: false }
 ];
 
 /** Eyes only: a single long blink selects while the app scans. */

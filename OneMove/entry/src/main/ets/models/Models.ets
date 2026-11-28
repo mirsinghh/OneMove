@@ -77,11 +77,15 @@ export interface UserProfile {
   layoutSide: LayoutSide;
 }
 
+/** Visual family of a message: drives its colour (urgent = red, need = blue, comfort = yellow, ok = green). */
+export type MessageTone = 'urgent' | 'need' | 'comfort' | 'ok';
+
 export interface CareMessage {
   id: string;
   text: string;
-  /** Placeholder pictogram until an open pictogram set (e.g. ARASAAC) is integrated. */
+  /** Icon key, resolved to a silhouette in components/Icons.ets. */
   icon: string;
+  tone: MessageTone;
   /** Urgent messages skip the confirmation step (they can still be cancelled on the alert screen). */
   urgent: boolean;
 }
