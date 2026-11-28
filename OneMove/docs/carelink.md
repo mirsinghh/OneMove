@@ -44,6 +44,25 @@ El cuidador considera el enlace caído si pasan más de 15 s sin mensajes, y rei
   Para un producto real habría que usar TLS o el emparejamiento seguro de HarmonyOS.
 - La app del paciente debe estar abierta. En segundo plano el sistema puede suspender la red.
 
+## Cómo probarlo con un solo emulador
+Los scripts de `tools/carelink/` hacen de "otro dispositivo" desde el PC. Usan `hdc` para conectar
+con el emulador.
+
+**Probar el monitor del cuidador** (el emulador es el cuidador y el PC simula al paciente):
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\carelink\simulate_patient.ps1
+```
+En el emulador: Caregiver → *Use this device as a caregiver monitor* → IP `127.0.0.1:47801`, código `1234`.
+En el PC: `1`–`9` envía un aviso, `f` simula que se pierde o recupera la cara, `a` lo marca como atendido,
+`c` lo cancela y `q` sale. Pulsa *I'm on my way* en el emulador y el PC lo mostrará.
+
+**Probar el lado del paciente** (el emulador es el paciente y el PC simula al cuidador):
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\carelink\simulate_caregiver.ps1 -Code <código>
+```
+El código se lee en el emulador: Caregiver → *Caregiver link*. Envía un aviso en el emulador; el PC
+lo mostrará. Pulsa `w` y en el emulador aparecerá "Your caregiver is on the way".
+
 ## Probado en el emulador (2026-11-28)
 - **A. Emulador = paciente, PC = cuidador** (`hdc fport tcp:47800 tcp:47800`): emparejamiento,
   latido cada 5 s, aviso, `ack` que muestra "Your caregiver is on the way", "Attended" que envía
