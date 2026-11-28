@@ -9,6 +9,7 @@ import { JsonFileStore } from './JsonFileStore';
 const STORE = 'onemove';
 const KEY_ACTIVE = 'activeProfileId';
 const KEY_SHOW_MOCK = 'showMockPanel';
+const KEY_ENABLED = 'profileEnabledOverrides';
 const KEY_ROLE = 'deviceRole';
 const KEY_PAIR_CODE = 'pairingCode';
 const KEY_TARGET_HOST = 'caregiverTargetHost';
@@ -33,6 +34,8 @@ export class ProfileService {
   private calibrationFiles: JsonFileStore = new JsonFileStore();
   private activeId: string = DEFAULT_PROFILES[0].id;
   private showMock: boolean = false;
+  /** Built-in profiles the caregiver switched on/off in Settings (id -> enabled); the rest follow `enabledByDefault`. */
+  private enabledOverrides: Map<string, boolean> = new Map<string, boolean>();
   /** Every profile saved on this device: edited built-ins (same id) and caregiver-created ones. */
   private saved: UserProfile[] = [];
   private role: DeviceRole = 'patient';
@@ -47,6 +50,7 @@ export class ProfileService {
       this.store = preferences.getPreferencesSync(context, { name: STORE });
       this.activeId = this.store.getSync(KEY_ACTIVE, DEFAULT_PROFILES[0].id) as string;
       this.showMock = this.store.getSync(KEY_SHOW_MOCK, false) as boolean;
+      this.loadEnabledOverrides();
       this.role = (this.store.getSync(KEY_ROLE, 'patient') as string) === 'caregiver' ? 'caregiver' : 'patient';
       this.pairingCode = this.store.getSync(KEY_PAIR_CODE, '') as string;
       if (this.pairingCode.length !== 4) {
@@ -60,6 +64,22 @@ export class ProfileService {
       hilog.error(0x4D41, 'ProfileService', 'init failed: %{public}s', JSON.stringify(e));
     }
     this.loadSaved();
+    // The remembered active profile may now be disabled (e.g. Anna on an install that predates the switch).
+    if (this.find(this.activeId) === undefined) {
+      this.setActive(this.profiles()[0].id);
+    }
+  }
+
+  private loadEnabledOverrides(): void {
+    try {
+      const raw = this.store?.getSync(KEY_ENABLED, '') as string;
+      if (typeof raw === 'string' && raw.length > 0) {
+        const o = JSON.parse(raw) as Record<string, boolean>;
+        Object.keys(o).forEach((k: string) => this.enabledOverrides.set(k, o[k] === true));
+      }
+    } catch (e) {
+      hilog.error(0x4D41, 'ProfileService', 'bad profile-enabled overrides');
+    }
   }
 
   private loadSaved(): void {
@@ -105,12 +125,49 @@ export class ProfileService {
     this.store.flushSync();
   }
 
-  /** Built-in templates (or their edited version) first, then the profiles created on this device. */
+  /**
+   * Built-in templates (or their edited version) first, then the profiles created on this device. Disabled profiles
+   * (see isEnabled) are NOT listed, so they cannot be shown, picked or activated anywhere in the app.
+   */
   profiles(): UserProfile[] {
+    return this.allProfiles().filter((p: UserProfile) => this.isEnabled(p.id));
+  }
+
+  /** Every profile, including the disabled ones (only Settings needs this). */
+  allProfiles(): UserProfile[] {
     const builtIn = DEFAULT_PROFILES.map((d: UserProfile) =>
       this.saved.find((s: UserProfile) => s.id === d.id) ?? d);
     const created = this.saved.filter((s: UserProfile) => !this.isBuiltIn(s.id));
     return builtIn.concat(created);
+  }
+
+  /** Created profiles are always enabled; a built-in one follows the caregiver's choice, else its `enabledByDefault`. */
+  isEnabled(id: string): boolean {
+    const choice = this.enabledOverrides.get(id);
+    if (choice !== undefined) {
+      return choice;
+    }
+    const builtIn = DEFAULT_PROFILES.find((p: UserProfile) => p.id === id);
+    return builtIn === undefined || builtIn.enabledByDefault !== false;
+  }
+
+  /** Enables or disables a built-in profile. At least one profile always stays enabled. */
+  setProfileEnabled(id: string, enabled: boolean): void {
+    if (!this.isBuiltIn(id)) {
+      return;
+    }
+    if (!enabled && this.profiles().filter((p: UserProfile) => p.id !== id).length === 0) {
+      return;
+    }
+    this.enabledOverrides.set(id, enabled);
+    const o: Record<string, boolean> = {};
+    this.enabledOverrides.forEach((v: boolean, k: string) => {
+      o[k] = v;
+    });
+    this.save(KEY_ENABLED, JSON.stringify(o));
+    if (!enabled && this.activeId === id) {
+      this.setActive(this.profiles()[0].id);
+    }
   }
 
   active(): UserProfile {

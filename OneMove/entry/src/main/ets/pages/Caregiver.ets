@@ -1,5 +1,6 @@
 import { ActionBinding, UserProfile } from '../models/Models';
 import { profileService } from '../services/ProfileService';
+import { SIMULATION_PROFILE_ID } from '../models/Defaults';
 import { actionLabel, gestureLabel, modeLabel, Palette } from '../components/Labels';
 import { iconFor } from '../components/Icons';
 import { careLinkServer } from '../services/CareLinkServer';
@@ -13,6 +14,7 @@ import { alertLog, LoggedAlert } from '../services/AlertLog';
 struct Caregiver {
   @State activeId: string = profileService.active().id;
   @State showMock: boolean = profileService.isMockPanelVisible();
+  @State simulationProfileOn: boolean = profileService.isEnabled(SIMULATION_PROFILE_ID);
   @State profiles: UserProfile[] = profileService.profiles();
   @State calibrated: boolean = profileService.getCalibration(profileService.active().id).length > 0;
   @State activeAlertText: string = '';
@@ -52,6 +54,25 @@ struct Caregiver {
     if (this.unsubscribeClients !== undefined) {
       this.unsubscribeClients();
     }
+  }
+
+  /** Makes this profile the active one; the engine loads its own saved calibration the next time it starts. */
+  private useProfile(id: string): void {
+    profileService.setActive(id);
+    this.activeId = id;
+    this.calibrated = profileService.getCalibration(id).length > 0;
+  }
+
+  /** Calibration status of a profile, with the date when there is one. */
+  private calibrationText(id: string): string {
+    const at = profileService.calibratedAt(id);
+    if (at <= 0) {
+      return 'Not calibrated: standard sensitivity is used';
+    }
+    const d = new Date(at);
+    const two = (n: number): string => n < 10 ? `0${n}` : `${n}`;
+    return `Calibrated on ${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()} ` +
+      `at ${two(d.getHours())}:${two(d.getMinutes())}`;
   }
 
   @Builder
@@ -99,8 +120,9 @@ struct Caregiver {
       Text(p.template)
         .fontSize(14)
         .fontColor(Palette.MUTED)
-      Text(profileService.calibratedAt(p.id) > 0 ? 'Face reference: calibrated' : 'Face reference: not calibrated')
+      Text(this.calibrationText(p.id))
         .fontSize(13)
+        .fontWeight(FontWeight.Medium)
         .fontColor(profileService.calibratedAt(p.id) > 0 ? Palette.GREEN : Palette.MUTED)
       Text(`${modeLabel(p.navigationMode)} · interval ${p.scanIntervalMs / 1000} s`)
         .fontSize(13)
@@ -124,7 +146,31 @@ struct Caregiver {
       .padding(10)
       .backgroundColor(Palette.BG)
       .borderRadius(12)
+      if (this.activeId === p.id) {
+        Text('In use: the patient screen responds with this profile and its calibration.')
+          .fontSize(13)
+          .fontColor(Palette.GREEN)
+      } else {
+        Text('Use this profile')
+          .fontSize(16)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#FFFFFF')
+          .textAlign(TextAlign.Center)
+          .width('100%')
+          .height(46)
+          .backgroundColor(Palette.BLUE)
+          .borderRadius(14)
+          .onClick(() => this.useProfile(p.id))
+      }
       Row({ space: 16 }) {
+        Text(profileService.calibratedAt(p.id) > 0 ? 'Recalibrate' : 'Calibrate')
+          .fontSize(15)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.BLUE)
+          .padding(6)
+          .onClick(() => this.getUIContext().getRouter().pushUrl({
+            url: 'pages/Calibration', params: { id: p.id }
+          }))
         Text('Edit')
           .fontSize(15)
           .fontWeight(FontWeight.Bold)
@@ -149,11 +195,6 @@ struct Caregiver {
     .backgroundColor(Palette.SURFACE)
     .borderRadius(20)
     .border({ width: 2, color: this.activeId === p.id ? Palette.GREEN : Color.Transparent })
-    .onClick(() => {
-      profileService.setActive(p.id);
-      this.activeId = p.id;
-      this.calibrated = profileService.getCalibration(p.id).length > 0;
-    })
   }
 
   @Builder
@@ -219,10 +260,13 @@ struct Caregiver {
         .borderRadius(20)
         .onClick(() => this.getUIContext().getRouter().pushUrl({ url: 'pages/ActivityDashboard' }))
 
-        this.sectionTitle('PROFILES · TAP ONE TO ACTIVATE')
+        this.sectionTitle('PROFILES')
+        Text('Each profile keeps its own calibration. Choose "Use this profile" to apply it on the patient screen.')
+          .fontSize(13)
+          .fontColor(Palette.MUTED)
         ForEach(this.profiles, (p: UserProfile) => {
           this.profileCard(p)
-        }, (p: UserProfile) => `${p.id}-${p.updatedAt ?? 0}-${profileService.calibratedAt(p.id)}`)
+        }, (p: UserProfile) => `${p.id}-${p.updatedAt ?? 0}-${profileService.calibratedAt(p.id)}-${this.activeId === p.id}`)
         this.secondaryButton('New profile',
           () => this.getUIContext().getRouter().pushUrl({ url: 'pages/ProfileEditor', params: { mode: 'new', id: '' } }))
 
@@ -244,6 +288,33 @@ struct Caregiver {
             .onChange((on: boolean) => {
               this.showMock = on;
               profileService.setMockPanelVisible(on);
+            })
+        }
+        .width('100%')
+        .padding(16)
+        .backgroundColor(Palette.SURFACE)
+        .borderRadius(20)
+
+        Row() {
+          Column({ space: 2 }) {
+            Text('Simulation profile')
+              .fontSize(16)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Palette.TEXT)
+            Text('Anna: eyes only, auto scanning, for demos and simulation. Off by default; when on, it appears in the ' +
+              'profile list')
+              .fontSize(13)
+              .fontColor(Palette.MUTED)
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+          Toggle({ type: ToggleType.Switch, isOn: this.simulationProfileOn })
+            .selectedColor(Palette.BLUE)
+            .onChange((on: boolean) => {
+              this.simulationProfileOn = on;
+              profileService.setProfileEnabled(SIMULATION_PROFILE_ID, on);
+              this.profiles = profileService.profiles();
+              this.activeId = profileService.active().id;
             })
         }
         .width('100%')
@@ -300,10 +371,11 @@ struct Caregiver {
 
         this.sectionTitle('CALIBRATION')
         Text(this.calibrated ?
-          'Calibrated on this device for the active profile' : 'Not calibrated: engine defaults are used')
+          'The active profile is calibrated for this person on this device.' :
+          'The active profile is not calibrated yet: standard sensitivity is used.')
           .fontSize(13)
           .fontColor(Palette.MUTED)
-        this.secondaryButton('Calibrate active profile',
+        this.secondaryButton('Calibrate the active profile',
           () => this.getUIContext().getRouter().pushUrl({ url: 'pages/Calibration' }))
 
         this.sectionTitle('DIAGNOSTICS')

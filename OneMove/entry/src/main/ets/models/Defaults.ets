@@ -49,21 +49,28 @@ export const GRID_CENTER: number = 4;
 /** Auto-scanning order: centre, then the urgent cross (up, left, right), then the rest, then back to centre. */
 export const SCAN_ORDER: number[] = [4, 1, 3, 5, 7, 0, 2, 6, 8];
 
-/** Eyes only: a single long blink selects while the app scans. */
+/** Id of the demo / simulation profile (Anna). Disabled by default; the caregiver can enable it in Settings. */
+export const SIMULATION_PROFILE_ID: string = 'anna';
+
+/**
+ * Simulation profile: eyes only, a single long blink selects while the app scans. Used to demo and test the
+ * simulation panel. It is DISABLED by default (it does not appear in the profile list) until it is enabled in Settings.
+ */
 const ANNA: UserProfile = {
   schemaVersion: SCHEMA_VERSION,
-  id: 'anna',
+  id: SIMULATION_PROFILE_ID,
   name: 'Anna',
-  template: 'Eyes only · auto scanning',
+  template: 'Simulation · eyes only · auto scanning',
   calibration: {
     schemaVersion: SCHEMA_VERSION,
-    profileId: 'anna',
+    profileId: SIMULATION_PROFILE_ID,
     gestures: [gesture(Gestures.EYES_CLOSED)]
   },
   bindings: [bind(Gestures.EYES_CLOSED, Actions.SELECT)],
   navigationMode: NavigationModes.SCANNING,
   scanIntervalMs: 2000,
-  layoutSide: 'center'
+  layoutSide: 'center',
+  enabledByDefault: false
 };
 
 /**
@@ -95,4 +102,45 @@ const LEO: UserProfile = {
   layoutSide: 'right'
 };
 
-export const DEFAULT_PROFILES: UserProfile[] = [ANNA, LEO];
+/**
+ * The team's own profiles. Each person calibrates theirs on their own face (a calibration is personal and is stored per
+ * profile id). Direct navigation: head left / right = previous / next, nod up / down = move one row up / down, a long
+ * eye closure = select. Nod up / down stay off until the profile is calibrated.
+ */
+function teamProfile(id: string, name: string): UserProfile {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id: id,
+    name: name,
+    template: 'Head left/right + nod up/down + long eye closure · direct navigation',
+    calibration: {
+      schemaVersion: SCHEMA_VERSION,
+      profileId: id,
+      gestures: [
+        gesture(Gestures.HEAD_LEFT),
+        gesture(Gestures.HEAD_RIGHT),
+        gesture(Gestures.EYES_CLOSED),
+        gesture(Gestures.HEAD_UP),
+        gesture(Gestures.HEAD_DOWN)
+      ]
+    },
+    bindings: [
+      bind(Gestures.HEAD_LEFT, Actions.PREVIOUS_ELEMENT),
+      bind(Gestures.HEAD_RIGHT, Actions.NEXT_ELEMENT),
+      bind(Gestures.EYES_CLOSED, Actions.SELECT),
+      bind(Gestures.HEAD_UP, Actions.MOVE_UP),
+      bind(Gestures.HEAD_DOWN, Actions.MOVE_DOWN)
+    ],
+    navigationMode: NavigationModes.DIRECT,
+    scanIntervalMs: 2000,
+    layoutSide: 'center'
+  };
+}
+
+const MIR: UserProfile = teamProfile('mir', 'Mir Singh');
+const JASMINE: UserProfile = teamProfile('jasmine', 'Jasmine Singh');
+const CARLA: UserProfile = teamProfile('carla', 'Carla Lujan');
+const MARCO: UserProfile = teamProfile('marco', 'Marco Amado');
+
+/** The first profile is the active one on a fresh install. */
+export const DEFAULT_PROFILES: UserProfile[] = [MIR, JASMINE, CARLA, MARCO, LEO, ANNA];

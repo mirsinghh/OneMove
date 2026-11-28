@@ -111,6 +111,8 @@ export interface UserProfile {
   patient?: PatientInfo;
   /** Last time the profile was saved (ms). Absent on built-in templates that were never edited. */
   updatedAt?: number;
+  /** Built-in profiles only: false = disabled until the caregiver enables it in Settings. Absent = enabled. */
+  enabledByDefault?: boolean;
 }
 
 /**
