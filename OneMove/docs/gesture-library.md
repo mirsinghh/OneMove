@@ -56,13 +56,3 @@ movimiento natural (hablar, masticar, bostezar, mirar alrededor, temblor). Es un
   alrededor) se ajustan los pesos fuera de línea y se cargan con `setVoluntaryModel(json)`
   (`{"schemaVersion":1,"weights":[w0,w1,w2,w3],"bias":b}`) sin cambiar la app.
 - Los eventos simulados (Mock Engine) no llevan `voluntary`.
-
-## Voluntario vs. involuntario
-Cada evento de gesto lleva `voluntary` (0..1) en su JSON: probabilidad estimada de que sea una orden y no un
-movimiento natural (hablar, masticar, bostezar, mirar alrededor). Es una regresión logística sobre 4 rasgos
-(`gestures/voluntary_model.{h,cpp}`): cuánto supera el umbral, estabilidad durante el gesto, inicios recientes del
-mismo gesto y movimiento del resto de señales. El motor descarta los eventos por debajo del mínimo del perfil
-(`Off` = 0, `Normal` = 0,35, `Strict` = 0,6) y registra rasgos y puntuación de cada evento (`evento ... vol=..%`).
-**Los pesos son provisionales y no están entrenados con datos reales**: se pueden sustituir con
-`setVoluntaryModel(json)` cuando haya grabaciones etiquetadas. Por eso el filtro es conservador y se puede apagar
-por persona (temblor, movimientos débiles). Tests: `tests/gestures/test_voluntary.cpp`.
