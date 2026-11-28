@@ -4,7 +4,7 @@ import { util } from '@kit.ArkTS';
  * CareLink: local-network link between the patient's device (TCP server) and a caregiver's
  * device (TCP client). No cloud, no server: newline-delimited JSON over the LAN.
  *
- * patient -> caregiver: hello, status (heartbeat), alert, alert_update
+ * patient -> caregiver: hello, status (heartbeat, includes battery), alert, alert_update
  * caregiver -> patient: hello (with pairing code), ack
  */
 export const CARELINK_PORT: number = 47800;
@@ -44,6 +44,8 @@ export class LinkMessage {
   simulated?: boolean;
   lastActivityTs?: number;
   activeAlertId?: string;
+  battery?: number; // patient phone battery 0..100, -1 unknown
+  plugged?: boolean;
   // alert / alert_update / ack
   alertId?: string;
   messageId?: string;

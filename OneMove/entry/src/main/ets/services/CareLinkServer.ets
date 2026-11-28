@@ -7,6 +7,7 @@ import {
 } from './CareLinkProtocol';
 import { gestureBus } from './GestureBus';
 import { profileService } from './ProfileService';
+import { batteryMonitor } from './BatteryMonitor';
 
 const TAG = 'CareLinkServer';
 
@@ -46,6 +47,7 @@ export class CareLinkServer {
       this.lastActivityTs = e.timestampMs;
     });
     gestureBus.onTracking(() => this.broadcastStatus());
+    batteryMonitor.onChange(() => this.broadcastStatus()); // caregivers learn about low battery at once
 
     try {
       this.server = socket.constructTCPSocketServerInstance();
@@ -119,6 +121,8 @@ export class CareLinkServer {
     m.simulated = gestureBus.isSimulated();
     m.lastActivityTs = this.lastActivityTs;
     m.activeAlertId = this.activeAlertId;
+    m.battery = batteryMonitor.state.level;
+    m.plugged = batteryMonitor.state.plugged;
     return m;
   }
 

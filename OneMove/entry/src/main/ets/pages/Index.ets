@@ -10,9 +10,13 @@ import { profileService } from '../services/ProfileService';
 import { actionLabel, gestureLabel, Palette, toneAccent, toneLabel, toneTint } from '../components/Labels';
 import { iconFor } from '../components/Icons';
 import { MockPanel } from '../components/MockPanel';
+import { batteryMonitor, BatteryState, LOW_BATTERY } from '../services/BatteryMonitor';
+import { screenPower } from '../services/ScreenPower';
 
 const CONFIRM_SEND: number = 0;
 const CONFIRM_CANCEL: number = 1;
+/** No gesture or touch for this long: dim the screen (it stays on, the camera keeps running). */
+const IDLE_DIM_MS: number = 3 * 60 * 1000;
 
 /** Patient home: message grid navigated hands-free (scanning or direct navigation). */
 @Entry
@@ -28,6 +32,10 @@ struct Index {
   /** True while the real camera + vision engine drive the gestures (false = Mock Engine fallback). */
   @State engineOn: boolean = false;
   @State camPlan: CameraPlan | undefined = undefined;
+  @State battery: BatteryState = batteryMonitor.state;
+  @State dimmed: boolean = false;
+  private lastUseTs: number = Date.now();
+  private idleTimer: number = -1;
   private messages: CareMessage[] = DEFAULT_MESSAGES;
   private mapper: ActionMapper = new ActionMapper(this.profile);
   private unsubscribers: Array<() => void> = [];
@@ -75,10 +83,18 @@ struct Index {
     this.unsubscribers.push(gestureBus.onGesture((e: GestureEvent) => this.onGesture(e)));
     this.unsubscribers.push(gestureBus.onTracking((t: boolean) => {
       this.tracking = t;
-      if (t) {
+      if (t && !this.dimmed) {
         this.restartScan(); // full interval again when the face comes back (keeps the progress line in sync)
       }
     }));
+    this.unsubscribers.push(batteryMonitor.onChange((s: BatteryState) => {
+      this.battery = s;
+    }));
+    this.battery = batteryMonitor.state;
+    // The phone must not lock while the person relies on it; dim instead when idle.
+    screenPower.keepOn(this.hostContext(), true);
+    this.lastUseTs = Date.now();
+    this.idleTimer = setInterval(() => this.checkIdle(), 10000);
     this.restartScan();
   }
 
@@ -86,6 +102,11 @@ struct Index {
     this.unsubscribers.forEach((u: () => void) => u());
     this.unsubscribers = [];
     this.stopScan();
+    if (this.idleTimer >= 0) {
+      clearInterval(this.idleTimer);
+      this.idleTimer = -1;
+    }
+    this.wake(); // alert / caregiver screens always at normal brightness
     if (!this.keepCameraOnHide) {
       this.stopCamera(); // e.g. the caregiver area opens camera diagnostics, which needs the pipeline
     }
@@ -98,6 +119,37 @@ struct Index {
       return true;
     }
     return false;
+  }
+
+  private hostContext(): common.UIAbilityContext {
+    return this.getUIContext().getHostContext() as common.UIAbilityContext;
+  }
+
+  /** Dims after IDLE_DIM_MS without use; scanning stops meanwhile (nobody is looking). */
+  private checkIdle(): void {
+    if (this.dimmed || this.confirming !== undefined || Date.now() - this.lastUseTs < IDLE_DIM_MS) {
+      return;
+    }
+    this.dimmed = true;
+    this.stopScan();
+    screenPower.dim(this.hostContext(), true);
+  }
+
+  /** Marks activity. Returns true if the screen was dimmed (the caller then swallows that input). */
+  private wake(): boolean {
+    this.lastUseTs = Date.now();
+    if (!this.dimmed) {
+      return false;
+    }
+    this.dimmed = false;
+    screenPower.dim(this.hostContext(), false);
+    this.focus = GRID_CENTER;
+    this.restartScan();
+    return true;
+  }
+
+  private batteryLow(): boolean {
+    return this.battery.level >= 0 && this.battery.level <= LOW_BATTERY && !this.battery.plugged;
   }
 
   private isScanning(): boolean {
@@ -140,6 +192,11 @@ struct Index {
   private onGesture(e: GestureEvent): void {
     const action = this.mapper.map(e);
     if (action === undefined) {
+      return;
+    }
+    // First gesture on a dimmed screen only wakes it, so nothing is sent without being seen.
+    if (this.wake()) {
+      this.lastInput = `${gestureLabel(e.gesture)} → wake`;
       return;
     }
     this.lastInput = `${gestureLabel(e.gesture)} → ${actionLabel(action)}`;
@@ -236,12 +293,18 @@ struct Index {
     if (this.confirming !== undefined) {
       return this.focus === CONFIRM_SEND ? 'Yes, send' : 'No, go back';
     }
+    if (this.dimmed) {
+      return 'Any gesture wakes the screen';
+    }
     return this.messages[this.focus] !== undefined ? this.messages[this.focus].text : '';
   }
 
   private modeText(): string {
     if (this.paused) {
       return 'PAUSED';
+    }
+    if (this.dimmed) {
+      return 'SAVING';
     }
     return this.isScanning() ? `SCAN ${(this.profile.scanIntervalMs / 1000).toFixed(1)}s` : 'DIRECT';
   }
@@ -273,6 +336,12 @@ struct Index {
             .fontColor(Palette.MUTED)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.battery.level >= 0) {
+            Text('·')
+              .fontSize(12)
+              .fontColor(Palette.FAINT)
+            this.batteryChip()
+          }
           if (this.showMock) {
             Text('SIM')
               .fontSize(10)
@@ -334,8 +403,53 @@ struct Index {
     .border({ width: { bottom: 1 }, color: Palette.BORDER })
   }
 
-  /** "FOCUS · <option>" readout: says in words what a select would send. */
+  /** Small battery gauge: outline, fill proportional to the level, red when low and unplugged. */
   @Builder
+  batteryChip() {
+    Row({ space: 4 }) {
+      Row() {
+        Row()
+          .width(`${Math.max(8, this.battery.level)}%`)
+          .height('100%')
+          .borderRadius(1)
+          .backgroundColor(this.batteryLow() ? Palette.RED : (this.battery.plugged ? Palette.GREEN : Palette.MUTED))
+      }
+      .width(20)
+      .height(10)
+      .padding(1.5)
+      .borderRadius(3)
+      .border({ width: 1, color: this.batteryLow() ? Palette.RED : Palette.FAINT })
+      Text(`${this.battery.level}%${this.battery.plugged ? ' ⚡' : ''}`)
+        .fontSize(11)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.batteryLow() ? Palette.RED : Palette.MUTED)
+    }
+    .accessibilityText(`Battery ${this.battery.level} percent${this.battery.plugged ? ', charging' : ''}`)
+  }
+
+  /** Shown on the patient screen so whoever is in the room plugs the phone in. */
+  @Builder
+  batteryBanner() {
+    Row({ space: 10 }) {
+      Image(iconFor('bolt'))
+        .width(18)
+        .height(18)
+        .fillColor(Palette.RED)
+      Text(`Battery ${this.battery.level}% · please plug in the charger`)
+        .fontSize(14)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(Palette.RED)
+        .layoutWeight(1)
+    }
+    .width('100%')
+    .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+    .backgroundColor(Palette.RED_LIGHT)
+    .borderRadius(12)
+    .border({ width: 1, color: '#FECACA' })
+    .transition(TransitionEffect.OPACITY.animation({ duration: 250 }))
+  }
+
+  /** "FOCUS · <option>" readout: says in words what a select would send. */  @Builder
   readout() {
     Row({ space: 10 }) {
       Image(iconFor('target'))
@@ -681,6 +795,9 @@ struct Index {
       this.header()
 
       Column({ space: 12 }) {
+        if (this.batteryLow()) {
+          this.batteryBanner()
+        }
         this.readout()
         if (this.confirming !== undefined) {
           this.confirmView(this.confirming)
@@ -701,6 +818,11 @@ struct Index {
     .width('100%')
     .height('100%')
     .backgroundColor(Palette.BG)
+    .onTouch((e: TouchEvent) => {
+      if (e.type === TouchType.Down) {
+        this.wake(); // a caregiver touching the phone counts as use
+      }
+    })
   }
 }
 

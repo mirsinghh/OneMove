@@ -6,7 +6,10 @@ import native from 'libentry.so';
 
 const DOMAIN = 0x4D41;
 const TAG = 'CameraService';
-const ANALYSIS_MIN_WIDTH = 640;
+// Battery: one small stream size for both preview and analysis, capped at 30 fps.
+const TARGET_WIDTH = 640;
+const TARGET_HEIGHT = 360;
+const TARGET_FPS = 30;
 
 export interface Size {
   width: number;
@@ -67,17 +70,17 @@ export class CameraService {
       hilog.info(DOMAIN, TAG, 'profile %{public}dx%{public}d fmt=%{public}d', p.size.width, p.size.height, p.format);
     });
 
-    // Display: largest 16:9 up to 1920 wide, else the largest available.
-    const byArea = profiles.slice().sort((a: camera.Profile, b: camera.Profile) =>
-      b.size.width * b.size.height - a.size.width * a.size.height);
-    this.previewProfile = byArea.find((p: camera.Profile) =>
-      p.size.width <= 1920 && Math.abs(aspect(p) - 16 / 9) < 0.01) ?? byArea[0];
-
-    // Analysis: same aspect ratio, smallest with width >= 640, else the smallest overall.
-    const target = aspect(this.previewProfile);
-    const sameAspect = byArea.filter((p: camera.Profile) => Math.abs(aspect(p) - target) < 0.01).reverse();
-    this.analysisProfile = sameAspect.find((p: camera.Profile) => p.size.width >= ANALYSIS_MIN_WIDTH) ??
-      byArea[byArea.length - 1];
+    // 640x360 for both streams: the on-screen preview is a small thumbnail, so a large preview stream
+    // only costs battery. Fallback: smallest 16:9 at least 640 wide, else the smallest overall.
+    const byAreaAsc = profiles.slice().sort((a: camera.Profile, b: camera.Profile) =>
+      a.size.width * a.size.height - b.size.width * b.size.height);
+    const chosen = byAreaAsc.find((p: camera.Profile) =>
+      p.size.width === TARGET_WIDTH && p.size.height === TARGET_HEIGHT) ??
+      byAreaAsc.find((p: camera.Profile) => p.size.width >= TARGET_WIDTH && Math.abs(aspect(p) - 16 / 9) < 0.01) ??
+      byAreaAsc[0];
+    this.previewProfile = chosen;
+    this.analysisProfile = chosen;
+    hilog.info(DOMAIN, TAG, 'stream size %{public}dx%{public}d', chosen.size.width, chosen.size.height);
 
     return {
       preview: { width: this.previewProfile.size.width, height: this.previewProfile.size.height },
@@ -112,6 +115,8 @@ export class CameraService {
       this.session.addOutput(this.previewOutput);
       this.session.addOutput(this.analysisOutput);
       await this.session.commitConfig();
+      this.capFrameRate(this.previewOutput);
+      this.capFrameRate(this.analysisOutput);
       await this.session.start();
       this.running = true;
       hilog.info(DOMAIN, TAG, 'camera started');
@@ -154,6 +159,31 @@ export class CameraService {
     // Stop native receiver last, after the camera stopped producing frames into it.
     native.stopFramePipeline();
     hilog.info(DOMAIN, TAG, 'camera stopped');
+  }
+
+  /** Caps a stream at TARGET_FPS within what the device supports. Best effort: logs and continues on failure. */
+  private capFrameRate(output: camera.PreviewOutput): void {
+    try {
+      const ranges = output.getSupportedFrameRates();
+      if (ranges.length === 0) {
+        return;
+      }
+      const fits = ranges.filter((r: camera.FrameRateRange) => r.min <= TARGET_FPS && r.max >= TARGET_FPS);
+      if (fits.length > 0) {
+        output.setFrameRate(TARGET_FPS, TARGET_FPS);
+      } else {
+        // No range contains 30: take the highest max that stays below it.
+        const below = ranges.filter((r: camera.FrameRateRange) => r.max < TARGET_FPS)
+          .sort((a: camera.FrameRateRange, b: camera.FrameRateRange) => b.max - a.max);
+        if (below.length === 0) {
+          return;
+        }
+        output.setFrameRate(below[0].min, below[0].max);
+      }
+      hilog.info(DOMAIN, TAG, 'frame rate capped (target %{public}d fps)', TARGET_FPS);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'frame rate not set: %{public}s', JSON.stringify(e));
+    }
   }
 
   isRunning(): boolean {

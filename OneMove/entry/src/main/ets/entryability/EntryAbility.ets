@@ -4,6 +4,7 @@ import { window } from '@kit.ArkUI';
 import { profileService } from '../services/ProfileService';
 import { careLinkServer } from '../services/CareLinkServer';
 import { alertLog } from '../services/AlertLog';
+import { askNotificationPermission, batteryMonitor } from '../services/BatteryMonitor';
 
 const DOMAIN = 0x0000;
 
@@ -18,6 +19,7 @@ export default class EntryAbility extends UIAbility {
     alertLog.init(this.context);
     if (profileService.getRole() === 'patient') {
       careLinkServer.start(); // lets paired caregiver devices on the LAN follow alerts live
+      batteryMonitor.start(() => profileService.active().name); // low battery warnings here and on caregivers' phones
     }
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
   }
@@ -37,6 +39,8 @@ export default class EntryAbility extends UIAbility {
         return;
       }
       hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
+      // Low-battery and connection warnings are posted as notifications (system dialog, asked once).
+      askNotificationPermission(this.context);
     });
   }
 

@@ -6,6 +6,7 @@ import { careLinkServer } from '../services/CareLinkServer';
 import { CARELINK_PORT } from '../services/CareLinkProtocol';
 import { localIPv4 } from '../services/NetInfo';
 import { alertLog, LoggedAlert } from '../services/AlertLog';
+import { batteryMonitor } from '../services/BatteryMonitor';
 
 /** Caregiver mode (touch): choose the active profile and app settings. */
 @Entry
@@ -450,6 +451,7 @@ struct Caregiver {
               .border({ width: 1, color: Palette.BORDER })
               .onClick(() => {
                 profileService.setRole('caregiver');
+                batteryMonitor.stop(); // this phone now watches; it is not the one that must stay alive
                 const router = this.getUIContext().getRouter();
                 router.clear();
                 router.replaceUrl({ url: 'pages/CaregiverMonitor' });
@@ -465,6 +467,28 @@ struct Caregiver {
           // Diagnostics
           this.sectionTitle('DIAGNOSTICS')
           Column() {
+            Row({ space: 12 }) {
+              Image(iconFor('bolt'))
+                .width(18)
+                .height(18)
+                .fillColor(batteryMonitor.isLow() ? Palette.RED : Palette.MUTED)
+              Text('Battery')
+                .fontSize(15)
+                .fontColor(Palette.TEXT)
+                .layoutWeight(1)
+              Text(batteryMonitor.state.level < 0 ? 'Unknown' :
+                `${batteryMonitor.state.level}%${batteryMonitor.state.plugged ? ' · charging' : ''}`)
+                .fontSize(11)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(batteryMonitor.isLow() ? Palette.RED : (batteryMonitor.state.plugged ? Palette.GREEN : Palette.MUTED))
+                .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                .backgroundColor(batteryMonitor.isLow() ? Palette.RED_LIGHT :
+                  (batteryMonitor.state.plugged ? Palette.GREEN_LIGHT : Palette.SURFACE_ALT))
+                .borderRadius(6)
+            }
+            .width('100%')
+            .padding({ left: 16, right: 12, top: 14, bottom: 14 })
+            Divider().color(Palette.BORDER)
             this.diagRow('target', 'Calibration', this.calibrated ? 'Calibrated' : 'Not calibrated', this.calibrated,
               () => this.getUIContext().getRouter().pushUrl({ url: 'pages/Calibration' }))
             Divider().color(Palette.BORDER)

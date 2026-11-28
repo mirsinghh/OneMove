@@ -1,4 +1,5 @@
 import { vibrator } from '@kit.SensorServiceKit';
+import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AlertItem, careLinkClient, LinkState, PatientStatus } from '../services/CareLinkClient';
 import { AlertStatus, CARELINK_PORT, STALE_AFTER_MS } from '../services/CareLinkProtocol';
@@ -7,6 +8,8 @@ import { profileService } from '../services/ProfileService';
 import { Palette, toneColor, toneInk } from '../components/Labels';
 import { iconFor } from '../components/Icons';
 import { FormField } from '../components/FieldStyle';
+import { batteryMonitor, LOW_BATTERY, postNotification } from '../services/BatteryMonitor';
+import { screenPower } from '../services/ScreenPower';
 
 class Overall {
   title: string = '';
@@ -63,13 +66,17 @@ struct CaregiverMonitor {
   private unsubscribe: (() => void) | undefined = undefined;
   private tick: number = -1;
   private knownAlertIds: string[] = [];
+  private wasConnected: boolean = false;
 
   aboutToAppear(): void {
     this.knownAlertIds = careLinkClient.alerts.map((a: AlertItem) => a.alertId);
     this.unsubscribe = careLinkClient.onChange(() => this.refresh());
     this.tick = setInterval(() => {
       this.now = Date.now();
+      this.watchLink();
     }, 1000);
+    // The caregiver's own phone may sleep normally (only the patient's phone stays awake).
+    screenPower.keepOn(this.getUIContext().getHostContext() as common.UIAbilityContext, false);
     if (careLinkClient.state === 'idle' && profileService.getTargetHost().length > 0) {
       careLinkClient.connect(profileService.getTargetHost(), profileService.getTargetCode());
     }
@@ -93,6 +100,8 @@ struct CaregiverMonitor {
     s.lastActivityTs = careLinkClient.status.lastActivityTs;
     s.activeAlertId = careLinkClient.status.activeAlertId;
     s.lastSeenTs = careLinkClient.status.lastSeenTs;
+    s.battery = careLinkClient.status.battery;
+    s.plugged = careLinkClient.status.plugged;
     this.status = s;
     const fresh = careLinkClient.alerts.filter((a: AlertItem) => this.knownAlertIds.indexOf(a.alertId) < 0);
     this.alerts = careLinkClient.alerts.slice();
@@ -109,6 +118,24 @@ struct CaregiverMonitor {
     } catch (e) {
       hilog.warn(0x4D41, 'Monitor', 'vibration unavailable');
     }
+  }
+
+  /** Connected -> lost: tell the caregiver even if they are not looking at this screen. */
+  private watchLink(): void {
+    const c = this.connected();
+    if (this.wasConnected && !c && this.linkState !== 'idle') {
+      postNotification(`Lost connection to ${this.personName()}'s phone`, this.lowBatteryWhenLost() ?
+        `Its battery was at ${this.status.battery}%: it may have run out.` : 'Check the phone and the Wi-Fi.');
+    }
+    this.wasConnected = c;
+  }
+
+  private lowBatteryWhenLost(): boolean {
+    return this.status.battery >= 0 && this.status.battery <= 10 && !this.status.plugged;
+  }
+
+  private batteryLow(): boolean {
+    return this.status.battery >= 0 && this.status.battery <= LOW_BATTERY && !this.status.plugged;
   }
 
   private connected(): boolean {
@@ -128,8 +155,9 @@ struct CaregiverMonitor {
     const o = new Overall();
     if (!this.connected()) {
       o.title = this.linkState === 'rejected' ? 'Wrong pairing code' : 'Not connected';
-      o.detail = this.linkState === 'connecting' ? 'Connecting…' :
-        `Can't reach ${this.personName()}'s device. Retrying…`;
+      o.detail = this.linkState === 'connecting' ? 'Connecting…' : (this.lowBatteryWhenLost() ?
+        `Last battery level was ${this.status.battery}%: the phone may have run out. Retrying…` :
+        `Can't reach ${this.personName()}'s device. Retrying…`);
       o.color = '#5B5B60';
       o.icon = 'close';
       return o;
@@ -139,6 +167,14 @@ struct CaregiverMonitor {
       o.detail = `${this.personName()} sent an alert`;
       o.color = Palette.RED;
       o.icon = 'bell';
+      return o;
+    }
+    if (this.batteryLow()) {
+      o.title = 'Phone battery low';
+      o.detail = `${this.personName()}'s phone is at ${this.status.battery}%. Plug in the charger`;
+      o.color = Palette.YELLOW;
+      o.ink = Palette.INK;
+      o.icon = 'bolt';
       return o;
     }
     if (!this.status.tracking) {
@@ -171,6 +207,7 @@ struct CaregiverMonitor {
     careLinkClient.disconnect();
     profileService.setRole('patient');
     careLinkServer.start();
+    batteryMonitor.start(() => profileService.active().name);
     const router = this.getUIContext().getRouter();
     router.clear();
     router.replaceUrl({ url: 'pages/Index' })
@@ -200,7 +237,8 @@ struct CaregiverMonitor {
       }
       if (this.connected()) {
         Row({ space: 8 }) {
-          Text(`Last activity ${ago(this.now, this.status.lastActivityTs)}`)
+          Text(`Last activity ${ago(this.now, this.status.lastActivityTs)}${this.status.battery >= 0 ?
+            ` · battery ${this.status.battery}%${this.status.plugged ? ' (charging)' : ''}` : ''}`)
             .fontSize(13)
             .fontColor(this.overall().ink)
             .opacity(0.9)

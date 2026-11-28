@@ -4,6 +4,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   AlertStatus, CARELINK_PORT, encode, LineReader, LinkMessage, LinkType, newMessage
 } from './CareLinkProtocol';
+import { LowBatteryTracker, postNotification } from './BatteryMonitor';
 
 const TAG = 'CareLinkClient';
 const RETRY_MS = 3000;
@@ -29,6 +30,8 @@ export class PatientStatus {
   simulated: boolean = false;
   lastActivityTs: number = 0;
   activeAlertId: string = '';
+  battery: number = -1;
+  plugged: boolean = false;
   /** Local time when the last message (any type) arrived. */
   lastSeenTs: number = 0;
 }
@@ -48,6 +51,7 @@ export class CareLinkClient {
   private retryTimer: number = -1;
   private wanted: boolean = false;
   private listeners: ClientListener[] = [];
+  private lowBattery: LowBatteryTracker = new LowBatteryTracker();
 
   state: LinkState = 'idle';
   status: PatientStatus = new PatientStatus();
@@ -143,6 +147,9 @@ export class CareLinkClient {
         this.status.simulated = m.simulated ?? false;
         this.status.lastActivityTs = m.lastActivityTs ?? 0;
         this.status.activeAlertId = m.activeAlertId ?? '';
+        this.status.battery = m.battery ?? -1;
+        this.status.plugged = m.plugged ?? false;
+        this.checkBattery();
         break;
       case LinkType.ALERT:
         this.addAlert(m);
@@ -156,6 +163,16 @@ export class CareLinkClient {
         break;
     }
     this.notify();
+  }
+
+  /** Low battery on the patient's phone is announced here too: the caregiver is the one who can plug it in. */
+  private checkBattery(): void {
+    const step = this.lowBattery.check(this.status.battery, this.status.plugged);
+    if (step > 0) {
+      const who = this.status.profile.length > 0 ? this.status.profile : 'The patient';
+      postNotification(`${who}'s phone battery is low: ${this.status.battery}%`,
+        'Plug in the charger, or OneMove will stop working on that phone.');
+    }
   }
 
   private addAlert(m: LinkMessage): void {
