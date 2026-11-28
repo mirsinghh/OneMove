@@ -1,0 +1,245 @@
+// Pruebas de gestures/gesture_tracker con secuencias SINTETICAS de rasgos (sin datos biometricos).
+// Se simula un flujo de fotogramas a un FPS dado y se comprueban los eventos emitidos.
+
+#include <cstdint>
+#include <vector>
+
+#include "common/mini_test.h"
+#include "gestures/gesture_tracker.h"
+
+using namespace motionaccess;
+
+namespace {
+
+struct Sim {
+    GestureTracker tracker;
+    std::vector<GestureEventOut> events;
+    int64_t t = 1000;
+    int fps = 30;
+    bool mirrored = true;
+
+    FaceFeatures Face(float yaw, float mar, float ear) const
+    {
+        FaceFeatures f;
+        f.valid = true;
+        f.eyeDistance = 100;
+        f.yawDeg = yaw;
+        f.mar = mar;
+        f.earA = ear;
+        f.earB = ear;
+        return f;
+    }
+
+    // Mantiene los rasgos `ms` milisegundos.
+    void Hold(float yaw, float mar, float ear, int ms, bool tracking = true)
+    {
+        const int step = 1000 / fps;
+        for (int e = 0; e < ms; e += step) {
+            FrameObservation o;
+            o.timestampMs = t;
+            o.tracking = tracking;
+            o.features = tracking ? Face(yaw, mar, ear) : FaceFeatures();
+            o.imageMirrored = mirrored;
+            tracker.Update(o, &events);
+            t += step;
+        }
+    }
+    void Rest(int ms) { Hold(0, 0.02f, 0.30f, ms); }
+
+    int Count(Gesture g) const
+    {
+        int n = 0;
+        for (const auto &e : events) n += (e.gesture == g);
+        return n;
+    }
+};
+
+void test_head_right_held_emits_one_event()
+{
+    Sim s;
+    s.Rest(500);
+    s.Hold(30, 0.02f, 0.30f, 3000);  // mirado hacia la derecha de la imagen, imagen en espejo => HEAD_RIGHT
+    s.Rest(500);
+    CHECK(s.events.size() == 1);
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+    CHECK(s.events[0].durationMs >= 300 && s.events[0].durationMs < 400);
+    CHECK(s.events[0].confidence >= 0.5f && s.events[0].confidence <= 1.0f);
+}
+
+void test_mirror_flag_swaps_left_right()
+{
+    Sim a;
+    a.mirrored = true;
+    a.Rest(300);
+    a.Hold(-30, 0.02f, 0.30f, 1000);
+    CHECK(a.Count(Gesture::HeadLeft) == 1 && a.Count(Gesture::HeadRight) == 0);
+
+    Sim b;
+    b.mirrored = false;
+    b.Rest(300);
+    b.Hold(-30, 0.02f, 0.30f, 1000);
+    CHECK(b.Count(Gesture::HeadRight) == 1 && b.Count(Gesture::HeadLeft) == 0);
+}
+
+void test_short_head_turn_below_hold_is_ignored()
+{
+    Sim s;
+    s.Rest(300);
+    s.Hold(30, 0.02f, 0.30f, 150);  // menos que holdMs (300)
+    s.Rest(1000);
+    CHECK(s.events.empty());
+}
+
+void test_natural_blink_does_not_trigger_eyes_closed()
+{
+    Sim s;
+    s.Rest(500);
+    s.Hold(0, 0.02f, 0.08f, 200);  // parpadeo de ~200 ms
+    s.Rest(500);
+    s.Hold(0, 0.02f, 0.08f, 250);
+    s.Rest(500);
+    CHECK(s.Count(Gesture::EyesClosed) == 0);
+}
+
+void test_sustained_eye_closure_triggers_once()
+{
+    Sim s;
+    s.Rest(500);
+    s.Hold(0, 0.02f, 0.08f, 2500);
+    s.Rest(500);
+    CHECK(s.Count(Gesture::EyesClosed) == 1);
+    CHECK(s.events[0].durationMs >= 600);
+}
+
+void test_mouth_open_once_even_if_kept_open()
+{
+    Sim s;
+    s.Rest(500);
+    s.Hold(0, 0.6f, 0.30f, 5000);
+    CHECK(s.Count(Gesture::MouthOpen) == 1);
+}
+
+void test_hysteresis_no_repeat_when_signal_jitters_near_threshold()
+{
+    Sim s;
+    s.Rest(300);
+    // Oscila entre 13 y 17 grados alrededor del umbral de activacion (15), siempre por encima del de liberacion (8).
+    for (int i = 0; i < 60; ++i) s.Hold((i % 2 == 0) ? 17.0f : 13.0f, 0.02f, 0.30f, 100);
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+}
+
+void test_cooldown_blocks_fast_repeat_then_allows()
+{
+    Sim s;
+    s.Rest(300);
+    s.Hold(30, 0.02f, 0.30f, 500);   // evento 1
+    s.Rest(200);                      // liberado, aun en cooldown (800 ms)
+    s.Hold(30, 0.02f, 0.30f, 600);   // intento dentro del cooldown: ignorado
+    s.Rest(300);
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+    s.Rest(1000);                     // cooldown cumplido
+    s.Hold(30, 0.02f, 0.30f, 600);   // ahora si
+    CHECK(s.Count(Gesture::HeadRight) == 2);
+}
+
+void test_tracking_loss_resets_and_blocks_events()
+{
+    Sim s;
+    s.Rest(300);
+    s.Hold(30, 0.02f, 0.30f, 150);                  // candidato a medias
+    s.Hold(0, 0, 0, 600, /*tracking=*/false);       // se pierde el rostro > gracia
+    CHECK(s.tracker.TrackingLost());
+    s.Hold(30, 0.02f, 0.30f, 100);                  // vuelve con el giro, pero hay que cumplir holdMs de nuevo
+    CHECK(s.events.empty());
+    CHECK(!s.tracker.TrackingLost());
+    s.Hold(30, 0.02f, 0.30f, 600);
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+}
+
+void test_short_detector_dropout_does_not_pause()
+{
+    Sim s;
+    s.Rest(300);
+    s.Hold(30, 0.02f, 0.30f, 200);
+    s.Hold(0, 0, 0, 100, false);   // fallo suelto del detector (< gracia 400 ms)
+    CHECK(!s.tracker.TrackingLost());
+    s.Hold(30, 0.02f, 0.30f, 400);
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+}
+
+void test_disabled_gesture_emits_nothing()
+{
+    Sim s;
+    s.tracker.SetEnabled(Gesture::MouthOpen, false);
+    s.Rest(300);
+    s.Hold(0, 0.6f, 0.30f, 2000);
+    CHECK(s.events.empty());
+}
+
+void test_low_fps_still_works_time_based()
+{
+    Sim s;
+    s.fps = 8;  // ~8 FPS reales en el movil
+    s.Rest(1000);
+    s.Hold(30, 0.02f, 0.30f, 2000);
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+}
+
+void test_simultaneous_gestures_each_once()
+{
+    Sim s;
+    s.Rest(500);
+    s.Hold(30, 0.6f, 0.30f, 1500);  // giro + boca a la vez
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+    CHECK(s.Count(Gesture::MouthOpen) == 1);
+}
+
+void test_timestamp_going_backwards_does_not_crash_or_emit_spurious()
+{
+    Sim s;
+    s.Rest(300);
+    s.Hold(30, 0.02f, 0.30f, 150);
+    s.t = 100;  // reloj retrocede
+    s.Rest(300);
+    CHECK(s.events.empty());
+}
+
+void test_signal_mapping()
+{
+    FaceFeatures f;
+    f.valid = true;
+    f.yawDeg = 20;
+    f.mar = 0.4f;
+    f.earA = 0.3f;
+    f.earB = 0.1f;
+    float out[kGestureCount];
+    ComputeSignals(f, true, out);
+    CHECK_NEAR(out[static_cast<int>(Gesture::HeadRight)], 20, 1e-5);
+    CHECK_NEAR(out[static_cast<int>(Gesture::HeadLeft)], -20, 1e-5);
+    CHECK_NEAR(out[static_cast<int>(Gesture::MouthOpen)], 0.4, 1e-5);
+    CHECK_NEAR(out[static_cast<int>(Gesture::EyesClosed)], 0.3, 1e-5);  // el ojo mas abierto
+    ComputeSignals(f, false, out);
+    CHECK_NEAR(out[static_cast<int>(Gesture::HeadRight)], -20, 1e-5);
+}
+
+}  // namespace
+
+int main()
+{
+    RUN(test_head_right_held_emits_one_event);
+    RUN(test_mirror_flag_swaps_left_right);
+    RUN(test_short_head_turn_below_hold_is_ignored);
+    RUN(test_natural_blink_does_not_trigger_eyes_closed);
+    RUN(test_sustained_eye_closure_triggers_once);
+    RUN(test_mouth_open_once_even_if_kept_open);
+    RUN(test_hysteresis_no_repeat_when_signal_jitters_near_threshold);
+    RUN(test_cooldown_blocks_fast_repeat_then_allows);
+    RUN(test_tracking_loss_resets_and_blocks_events);
+    RUN(test_short_detector_dropout_does_not_pause);
+    RUN(test_disabled_gesture_emits_nothing);
+    RUN(test_low_fps_still_works_time_based);
+    RUN(test_simultaneous_gestures_each_once);
+    RUN(test_timestamp_going_backwards_does_not_crash_or_emit_spurious);
+    RUN(test_signal_mapping);
+    TEST_MAIN_END();
+}

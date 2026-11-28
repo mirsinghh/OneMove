@@ -16,6 +16,17 @@ add_library(entry SHARED
     # Grupo 1 (vision): motor de inferencia con MindSpore Lite
     vision/ms_model.cpp
     vision/ms_selftest.cpp
+    vision/preprocess.cpp
+    vision/face_pipeline.cpp
+    gestures/face_features.cpp
+    vision/static_image_test.cpp
+    vision/live_engine.cpp
+    vision/live_napi.cpp
+    gestures/gesture_tracker.cpp
+    calibration/calibrator.cpp
+    calibration/profile_json.cpp
+    common/mini_json.cpp
+    engine/gesture_engine.cpp
     # Grupo 2 (camara): ImageReceiver nativo -> hilo de trabajo
     camera/frame_pipeline.cpp)
 

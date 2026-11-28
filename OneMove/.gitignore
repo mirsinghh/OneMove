@@ -12,3 +12,6 @@
 /.appanalyzer
 # Modelos y convertidor descargados (no se versionan)
 /tools/model_conversion/work/
+
+# Imagenes de rostros de prueba: datos biometricos, nunca al repositorio
+/entry/src/main/resources/rawfile/images/

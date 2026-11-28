@@ -5,6 +5,7 @@
     "pages/Caregiver",
     "pages/CaregiverMonitor",
     "pages/CameraTest",
-    "pages/VisionSelfTest"
+    "pages/VisionSelfTest",
+    "pages/VideoTest"
   ]
 }

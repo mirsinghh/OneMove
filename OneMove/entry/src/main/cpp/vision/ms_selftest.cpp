@@ -33,6 +33,8 @@ std::string Describe(const char *kind, size_t i, const TensorInfo &t)
            " shape=" + ShapeToString(t.shape) + " bytes=" + std::to_string(t.dataSize) + "\n";
 }
 
+}  // namespace
+
 bool ReadRawFile(NativeResourceManager *mgr, const std::string &path, std::vector<uint8_t> *out, std::string *err)
 {
     RawFile *rf = OH_ResourceManager_OpenRawFile(mgr, path.c_str());
@@ -55,8 +57,6 @@ bool ReadRawFile(NativeResourceManager *mgr, const std::string &path, std::vecto
     }
     return true;
 }
-
-}  // namespace
 
 std::string RunModelSelfTest(NativeResourceManager *mgr, const std::string &rawfilePath)
 {

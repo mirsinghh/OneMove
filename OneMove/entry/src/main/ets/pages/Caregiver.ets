@@ -224,6 +224,8 @@ struct Caregiver {
           () => this.getUIContext().getRouter().pushUrl({ url: 'pages/CameraTest' }))
         this.secondaryButton('Vision self-test (group 1)',
           () => this.getUIContext().getRouter().pushUrl({ url: 'pages/VisionSelfTest' }))
+        this.secondaryButton('Live face test (group 1)',
+          () => this.getUIContext().getRouter().pushUrl({ url: 'pages/VideoTest' }))
 
         Blank().height(8)
         this.actionButton('Back to user mode', Palette.BLUE, () => this.getUIContext().getRouter().back())
