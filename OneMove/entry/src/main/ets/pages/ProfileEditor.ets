@@ -257,20 +257,6 @@ struct ProfileEditor {
   }
 
   @Builder
-  chip(label: string, selected: boolean, onTap: () => void) {
-    Text(label)
-      .fontSize(14)
-      .fontWeight(selected ? FontWeight.Bold : FontWeight.Medium)
-      .fontColor(selected ? '#FFFFFF' : Palette.TEXT)
-      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-      .margin({ right: 6, bottom: 6 })
-      .backgroundColor(selected ? Palette.BLUE : Palette.SURFACE)
-      .borderRadius(16)
-      .border({ width: 1, color: selected ? Palette.BLUE : Palette.BORDER })
-      .onClick(onTap)
-  }
-
-  @Builder
   sectionTitle(text: string) {
     Text(text)
       .fontSize(13)
@@ -321,7 +307,7 @@ struct ProfileEditor {
         .fontColor(Palette.MUTED)
       Flex({ wrap: FlexWrap.Wrap }) {
         ForEach(ACTIONS, (a: string) => {
-          this.chip(actionLabel(a), b.action === a, () => this.setAction(b.gesture, a))
+          EditorChip({ label: actionLabel(a), selected: b.action === a, onTap: () => this.setAction(b.gesture, a) })
         }, (a: string) => `${b.gesture}-${a}`)
       }
       .width('100%')
@@ -332,40 +318,6 @@ struct ProfileEditor {
     .backgroundColor(Palette.SURFACE)
     .borderRadius(16)
     .opacity(b.enabled ? 1 : 0.55)
-  }
-
-  @Builder
-  button(label: string, color: string, enabled: boolean, onTap: () => void) {
-    Text(label)
-      .fontSize(17)
-      .fontWeight(FontWeight.Bold)
-      .fontColor('#FFFFFF')
-      .textAlign(TextAlign.Center)
-      .width('100%')
-      .height(54)
-      .backgroundColor(color)
-      .opacity(enabled ? 1 : 0.4)
-      .borderRadius(18)
-      .onClick(() => {
-        if (enabled) {
-          onTap();
-        }
-      })
-  }
-
-  @Builder
-  outlineButton(label: string, color: string, onTap: () => void) {
-    Text(label)
-      .fontSize(16)
-      .fontWeight(FontWeight.Medium)
-      .fontColor(color)
-      .textAlign(TextAlign.Center)
-      .width('100%')
-      .height(50)
-      .backgroundColor(Palette.SURFACE)
-      .borderRadius(18)
-      .border({ width: 1, color: Palette.BORDER })
-      .onClick(onTap)
   }
 
   build() {
@@ -449,8 +401,10 @@ struct ProfileEditor {
             'recognises their own gestures. Only numbers are stored, never photos.')
             .fontSize(13)
             .fontColor(Palette.MUTED)
-          this.outlineButton(this.calibratedAt > 0 ? 'Calibrate again' : 'Calibrate this person', Palette.BLUE,
-            () => this.calibrate())
+          OutlineButton({
+            label: this.calibratedAt > 0 ? 'Calibrate again' : 'Calibrate this person', tint: Palette.BLUE,
+            onTap: () => this.calibrate()
+          })
         }
         .alignItems(HorizontalAlign.Start)
         .width('100%')
@@ -474,7 +428,7 @@ struct ProfileEditor {
             .fontColor(Palette.MUTED)
           Flex({ wrap: FlexWrap.Wrap }) {
             ForEach(this.unusedGestures(), (g: GestureDef) => {
-              this.chip(`+ ${g.label}`, false, () => this.addGesture(g.id))
+              EditorChip({ label: `+ ${g.label}`, selected: false, onTap: () => this.addGesture(g.id) })
             }, (g: GestureDef) => g.id)
           }
           .width('100%')
@@ -482,13 +436,17 @@ struct ProfileEditor {
 
         this.sectionTitle('NAVIGATION')
         Flex({ wrap: FlexWrap.Wrap }) {
-          this.chip('Auto scanning (one gesture)', this.mode === NavigationModes.SCANNING, () => {
-            this.mode = NavigationModes.SCANNING;
-            this.touch();
+          EditorChip({
+            label: 'Auto scanning (one gesture)', selected: this.mode === NavigationModes.SCANNING, onTap: () => {
+              this.mode = NavigationModes.SCANNING;
+              this.touch();
+            }
           })
-          this.chip('Direct (previous / next / select)', this.mode === NavigationModes.DIRECT, () => {
-            this.mode = NavigationModes.DIRECT;
-            this.touch();
+          EditorChip({
+            label: 'Direct (previous / next / select)', selected: this.mode === NavigationModes.DIRECT, onTap: () => {
+              this.mode = NavigationModes.DIRECT;
+              this.touch();
+            }
           })
         }
         .width('100%')
@@ -498,9 +456,11 @@ struct ProfileEditor {
             .fontColor(Palette.MUTED)
           Flex({ wrap: FlexWrap.Wrap }) {
             ForEach(SCAN_INTERVALS_MS, (ms: number) => {
-              this.chip(`${ms / 1000} s`, this.intervalMs === ms, () => {
-                this.intervalMs = ms;
-                this.touch();
+              EditorChip({
+                label: `${ms / 1000} s`, selected: this.intervalMs === ms, onTap: () => {
+                  this.intervalMs = ms;
+                  this.touch();
+                }
               })
             }, (ms: number) => `${ms}`)
           }
@@ -510,9 +470,12 @@ struct ProfileEditor {
         this.sectionTitle('GRID POSITION')
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(SIDES, (s: LayoutSide) => {
-            this.chip(s === 'center' ? 'Centre' : (s === 'left' ? 'Shift left' : 'Shift right'), this.side === s, () => {
-              this.side = s;
-              this.touch();
+            EditorChip({
+              label: s === 'center' ? 'Centre' : (s === 'left' ? 'Shift left' : 'Shift right'), selected: this.side === s,
+              onTap: () => {
+                this.side = s;
+                this.touch();
+              }
             })
           }, (s: LayoutSide) => s)
         }
@@ -520,17 +483,23 @@ struct ProfileEditor {
 
         this.sectionTitle('IGNORE NATURAL MOVEMENTS')
         Flex({ wrap: FlexWrap.Wrap }) {
-          this.chip('Off', this.voluntary === VoluntaryFilters.OFF, () => {
-            this.voluntary = VoluntaryFilters.OFF;
-            this.touch();
+          EditorChip({
+            label: 'Off', selected: this.voluntary === VoluntaryFilters.OFF, onTap: () => {
+              this.voluntary = VoluntaryFilters.OFF;
+              this.touch();
+            }
           })
-          this.chip('Normal', this.voluntary === VoluntaryFilters.NORMAL, () => {
-            this.voluntary = VoluntaryFilters.NORMAL;
-            this.touch();
+          EditorChip({
+            label: 'Normal', selected: this.voluntary === VoluntaryFilters.NORMAL, onTap: () => {
+              this.voluntary = VoluntaryFilters.NORMAL;
+              this.touch();
+            }
           })
-          this.chip('Strict', this.voluntary === VoluntaryFilters.STRICT, () => {
-            this.voluntary = VoluntaryFilters.STRICT;
-            this.touch();
+          EditorChip({
+            label: 'Strict', selected: this.voluntary === VoluntaryFilters.STRICT, onTap: () => {
+              this.voluntary = VoluntaryFilters.STRICT;
+              this.touch();
+            }
           })
         }
         .width('100%')
@@ -555,13 +524,17 @@ struct ProfileEditor {
         }
 
         Blank().height(6)
-        this.button('Save profile', Palette.GREEN, !hasErrors(this.issues()), () => this.save())
-        this.outlineButton('Cancel', Palette.TEXT, () => this.dirty ? this.confirmDiscard() : this.close())
+        EditorButton({
+          label: 'Save profile', tint: Palette.GREEN, canTap: !hasErrors(this.issues()), onTap: () => this.save()
+        })
+        OutlineButton({
+          label: 'Cancel', tint: Palette.TEXT, onTap: () => this.dirty ? this.confirmDiscard() : this.close()
+        })
         if (profileService.isCustom(this.profileId)) {
-          this.outlineButton('Delete this profile', Palette.RED, () => this.deleteProfile())
+          OutlineButton({ label: 'Delete this profile', tint: Palette.RED, onTap: () => this.deleteProfile() })
         }
         if (profileService.isModifiedBuiltIn(this.profileId)) {
-          this.outlineButton('Reset to original template', Palette.RED, () => this.resetProfile())
+          OutlineButton({ label: 'Reset to original template', tint: Palette.RED, onTap: () => this.resetProfile() })
         }
         Text('Changes apply the next time the patient screen opens. Gestures that need calibration stay off ' +
           'until the profile is calibrated.')
@@ -575,5 +548,79 @@ struct ProfileEditor {
     .width('100%')
     .height('100%')
     .backgroundColor(Palette.BG)
+  }
+}
+
+// ---- Small UI pieces as @Component + @Prop: unlike a @Builder with value parameters, they re-render when
+// ---- the editor state changes (selected chip, enabled Save button).
+
+@Component
+struct EditorChip {
+  @Prop label: string = '';
+  @Prop selected: boolean = false;
+  onTap: () => void = () => {
+  };
+
+  build() {
+    Text(this.label)
+      .fontSize(14)
+      .fontWeight(this.selected ? FontWeight.Bold : FontWeight.Medium)
+      .fontColor(this.selected ? '#FFFFFF' : Palette.TEXT)
+      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+      .margin({ right: 6, bottom: 6 })
+      .backgroundColor(this.selected ? Palette.BLUE : Palette.SURFACE)
+      .borderRadius(16)
+      .border({ width: 1, color: this.selected ? Palette.BLUE : Palette.BORDER })
+      .accessibilityText(this.selected ? `${this.label}, selected` : this.label)
+      .onClick(() => this.onTap())
+  }
+}
+
+@Component
+struct EditorButton {
+  @Prop label: string = '';
+  @Prop tint: string = '';
+  @Prop canTap: boolean = true;
+  onTap: () => void = () => {
+  };
+
+  build() {
+    Text(this.label)
+      .fontSize(17)
+      .fontWeight(FontWeight.Bold)
+      .fontColor('#FFFFFF')
+      .textAlign(TextAlign.Center)
+      .width('100%')
+      .height(54)
+      .backgroundColor(this.tint)
+      .opacity(this.canTap ? 1 : 0.4)
+      .borderRadius(18)
+      .onClick(() => {
+        if (this.canTap) {
+          this.onTap();
+        }
+      })
+  }
+}
+
+@Component
+struct OutlineButton {
+  @Prop label: string = '';
+  @Prop tint: string = '';
+  onTap: () => void = () => {
+  };
+
+  build() {
+    Text(this.label)
+      .fontSize(16)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(this.tint)
+      .textAlign(TextAlign.Center)
+      .width('100%')
+      .height(50)
+      .backgroundColor(Palette.SURFACE)
+      .borderRadius(18)
+      .border({ width: 1, color: Palette.BORDER })
+      .onClick(() => this.onTap())
   }
 }

@@ -382,9 +382,11 @@ struct CaregiverMonitor {
           this.pairingCard()
         } else {
           this.overallCard()
-          if (this.activeAlert() !== undefined) {
-            this.activeAlertCard(this.activeAlert() as AlertItem)
-          }
+          // Keyed by id + status so the card is rebuilt when it changes (e.g. to "on the way"): a @Builder's
+          // value parameters alone would not refresh.
+          ForEach(this.activeAlert() !== undefined ? [this.activeAlert() as AlertItem] : [], (a: AlertItem) => {
+            this.activeAlertCard(a)
+          }, (a: AlertItem) => `${a.alertId}-${a.status}`)
           Text('RECENT ALERTS')
             .fontSize(13)
             .fontWeight(FontWeight.Bold)

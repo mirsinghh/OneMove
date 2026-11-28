@@ -227,23 +227,6 @@ struct ActivityDashboard {
     }
   }
 
-  @Builder
-  stat(value: string, label: string) {
-    Column({ space: 2 }) {
-      Text(value)
-        .fontSize(24)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(Palette.TEXT)
-      Text(label)
-        .fontSize(12)
-        .fontColor(Palette.MUTED)
-        .textAlign(TextAlign.Center)
-    }
-    .layoutWeight(1)
-    .padding({ top: 12, bottom: 12 })
-    .backgroundColor(Palette.SURFACE)
-    .borderRadius(16)
-  }
 
   @Builder
   historyRow(a: LoggedAlert) {
@@ -312,9 +295,12 @@ struct ActivityDashboard {
         this.statusCard()
 
         Row({ space: 8 }) {
-          this.stat(`${this.today().length}`, 'alerts today')
-          this.stat(`${this.today().filter((a: LoggedAlert) => a.urgent).length}`, 'urgent today')
-          this.stat(this.avgResponse(), 'avg. response')
+          StatTile({ value: `${this.today().length}`, label: 'alerts today' })
+            .layoutWeight(1)
+          StatTile({ value: `${this.today().filter((a: LoggedAlert) => a.urgent).length}`, label: 'urgent today' })
+            .layoutWeight(1)
+          StatTile({ value: this.avgResponse(), label: 'avg. response' })
+            .layoutWeight(1)
         }
         .width('100%')
 
@@ -364,5 +350,29 @@ struct ActivityDashboard {
     .height('100%')
     .align(Alignment.Top)
     .backgroundColor(Palette.BG)
+  }
+}
+
+/** Stat tile. A @Component with @Prop so the numbers refresh while the screen is open. */
+@Component
+struct StatTile {
+  @Prop value: string = '';
+  @Prop label: string = '';
+
+  build() {
+    Column({ space: 2 }) {
+      Text(this.value)
+        .fontSize(24)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(Palette.TEXT)
+      Text(this.label)
+        .fontSize(12)
+        .fontColor(Palette.MUTED)
+        .textAlign(TextAlign.Center)
+    }
+    .width('100%')
+    .padding({ top: 12, bottom: 12 })
+    .backgroundColor(Palette.SURFACE)
+    .borderRadius(16)
   }
 }
