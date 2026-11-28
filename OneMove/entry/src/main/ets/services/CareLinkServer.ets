@@ -45,7 +45,8 @@ export class CareLinkServer {
     }
     this.running = true;
     gestureBus.onGesture((e: GestureEvent) => {
-      this.lastActivityTs = e.timestampMs;
+      // Wall-clock time: the engine's timestampMs is a monotonic clock, meaningless on the caregiver's phone.
+      this.lastActivityTs = Date.now();
     });
     gestureBus.onTracking(() => this.broadcastStatus());
     batteryMonitor.onChange(() => this.broadcastStatus()); // caregivers learn about low battery at once

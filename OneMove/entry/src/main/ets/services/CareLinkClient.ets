@@ -201,8 +201,14 @@ export class CareLinkClient {
     a.profile = m.profile ?? this.status.profile;
     a.ts = m.ts > 0 ? m.ts : Date.now();
     a.status = AlertStatus.SENT;
+    const isNew = !this.alerts.some((x: AlertItem) => x.alertId === a.alertId);
     this.alerts = [a].concat(this.alerts.filter((x: AlertItem) => x.alertId !== a.alertId)).slice(0, 50);
     this.status.activeAlertId = a.alertId;
+    if (isNew) {
+      // System notification: reaches the caregiver with the phone locked (the monitor runs as a continuous task).
+      postNotification(`${a.profile.length > 0 ? a.profile : 'Patient'}: ${a.text}`,
+        a.urgent ? 'Urgent alert · tap to open OneMove' : 'Alert · tap to open OneMove');
+    }
   }
 
   private applyUpdate(alertId: string, status: string): void {

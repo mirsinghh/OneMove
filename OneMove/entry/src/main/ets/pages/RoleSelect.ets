@@ -2,6 +2,8 @@ import { DeviceRole, profileService } from '../services/ProfileService';
 import { careLinkServer } from '../services/CareLinkServer';
 import { careLinkClient } from '../services/CareLinkClient';
 import { batteryMonitor } from '../services/BatteryMonitor';
+import { backgroundKeeper } from '../services/BackgroundKeeper';
+import { common } from '@kit.AbilityKit';
 import { Palette } from '../components/Labels';
 import { iconFor } from '../components/Icons';
 
@@ -51,6 +53,7 @@ struct RoleSelect {
     profileService.setRole(role);
     if (role === 'patient') {
       careLinkClient.disconnect();
+      backgroundKeeper.stop(this.getUIContext().getHostContext() as common.UIAbilityContext); // only the monitor needs it
       careLinkServer.start();
       batteryMonitor.start(() => profileService.active().name);
     } else {
