@@ -14,6 +14,11 @@ const char *GestureName(Gesture g)
         case Gesture::EyesClosed: return "EYES_CLOSED";
         case Gesture::HeadUp: return "HEAD_UP";
         case Gesture::HeadDown: return "HEAD_DOWN";
+        case Gesture::WinkLeft: return "WINK_LEFT";
+        case Gesture::WinkRight: return "WINK_RIGHT";
+        case Gesture::GazeLeft: return "GAZE_LEFT";
+        case Gesture::GazeRight: return "GAZE_RIGHT";
+        case Gesture::GazeUp: return "GAZE_UP";
     }
     return "UNKNOWN";
 }
@@ -36,7 +41,8 @@ bool GestureActivatesBelow(Gesture g)
 
 bool GestureNeedsCalibration(Gesture g)
 {
-    return g == Gesture::HeadUp || g == Gesture::HeadDown;
+    return g == Gesture::HeadUp || g == Gesture::HeadDown || g == Gesture::WinkLeft || g == Gesture::WinkRight ||
+           g == Gesture::GazeLeft || g == Gesture::GazeRight || g == Gesture::GazeUp;
 }
 
 GestureParams DefaultParams(Gesture g)
@@ -59,6 +65,24 @@ GestureParams DefaultParams(Gesture g)
             p.holdMs = 300; p.cooldownMs = 800;
             p.enabled = false;
             break;
+        case Gesture::WinkLeft:
+        case Gesture::WinkRight:
+            // Asimetria de apertura entre ojos; el reposo 0 depende de cuanto asimetricos sean sus ojos.
+            p.baseline = 0.0f; p.activationThreshold = 0.12f; p.releaseThreshold = 0.06f;
+            p.holdMs = 500; p.cooldownMs = 1000;
+            p.enabled = false;
+            break;
+        case Gesture::GazeLeft:
+        case Gesture::GazeRight:
+            p.baseline = 0.0f; p.activationThreshold = 0.25f; p.releaseThreshold = 0.12f;
+            p.holdMs = 400; p.cooldownMs = 800;
+            p.enabled = false;
+            break;
+        case Gesture::GazeUp:
+            p.baseline = 0.0f; p.activationThreshold = 0.15f; p.releaseThreshold = 0.07f;
+            p.holdMs = 400; p.cooldownMs = 800;
+            p.enabled = false;
+            break;
         case Gesture::EyesClosed:
             // Debe superar con holgura un parpadeo natural (~100-400 ms).
             p.baseline = 0.30f; p.activationThreshold = 0.18f; p.releaseThreshold = 0.24f;
@@ -79,6 +103,15 @@ void ComputeSignals(const FaceFeatures &f, bool imageMirrored, float out[kGestur
     out[static_cast<int>(Gesture::EyesClosed)] = std::max(f.earA, f.earB);
     out[static_cast<int>(Gesture::HeadUp)] = f.pitchDeg;
     out[static_cast<int>(Gesture::HeadDown)] = -f.pitchDeg;
+    // Ojo del usuario: con imagen en espejo el ojo B (a la derecha de la imagen) es el DERECHO del usuario.
+    const float earUserRight = imageMirrored ? f.earB : f.earA;
+    const float earUserLeft = imageMirrored ? f.earA : f.earB;
+    out[static_cast<int>(Gesture::WinkLeft)] = earUserRight - earUserLeft;   // izquierdo cerrado, derecho abierto
+    out[static_cast<int>(Gesture::WinkRight)] = earUserLeft - earUserRight;
+    const float userGazeH = imageMirrored ? f.gazeH : -f.gazeH;              // + = hacia la derecha del usuario
+    out[static_cast<int>(Gesture::GazeLeft)] = -userGazeH;
+    out[static_cast<int>(Gesture::GazeRight)] = userGazeH;
+    out[static_cast<int>(Gesture::GazeUp)] = -f.gazeV;
 }
 
 GestureTracker::GestureTracker()
@@ -224,6 +257,10 @@ Gesture MirrorOf(Gesture g)
         case Gesture::HeadRight: return Gesture::HeadLeft;
         case Gesture::HeadUp: return Gesture::HeadDown;
         case Gesture::HeadDown: return Gesture::HeadUp;
+        case Gesture::WinkLeft: return Gesture::WinkRight;
+        case Gesture::WinkRight: return Gesture::WinkLeft;
+        case Gesture::GazeLeft: return Gesture::GazeRight;
+        case Gesture::GazeRight: return Gesture::GazeLeft;
         default: return g;
     }
 }

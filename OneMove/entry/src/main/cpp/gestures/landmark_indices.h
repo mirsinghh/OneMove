@@ -36,6 +36,10 @@ constexpr int kInnerLipLower = 14;
 constexpr int kMouthCornerA = 78;   // lado del ojo A
 constexpr int kMouthCornerB = 308;  // lado del ojo B
 
+// Iris (puntos 468-477 de la malla de 478): el centro del iris de cada ojo. A = ojo de la esquina 33.
+constexpr int kIrisA = 468;
+constexpr int kIrisB = 473;
+
 constexpr int kNoseTip = 1;
 constexpr int kForehead = 10;   // parte alta de la frente (ovalo facial)
 constexpr int kChin = 152;       // barbilla (ovalo facial)

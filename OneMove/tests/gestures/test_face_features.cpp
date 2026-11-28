@@ -26,6 +26,9 @@ struct Pose {
     uint32_t seed = 1;
     double cx = 300, cy = 300;
     double pitchDeg = 0;   // + = mirando hacia ARRIBA (la barbilla se acerca a la camara)
+    double gazeXCm = 0;   // desplazamiento del iris en x de imagen (cm); con irisPoints
+    double gazeYCm = 0;   // y (cm), + = abajo
+    bool irisPoints = false;
     bool headPoints = false;  // define frente (10) y barbilla (152); sin ellos no hay inclinacion pero el rostro vale
 };
 
@@ -87,6 +90,11 @@ std::vector<float> MakeFace(const Pose &p)
     put(lm::kMouthCornerB, {2.5, 4.5, 0.5});
     put(lm::kInnerLipUpper, {0.0, 4.5 - m, 0.0});
     put(lm::kInnerLipLower, {0.0, 4.5 + m, 0.0});
+    if (p.irisPoints) {
+        // Centro de las esquinas de cada ojo: A = (-3.0, -1.0), B = (3.0, -1.0); semiancho 1.5 cm.
+        put(lm::kIrisA, {-3.0 + p.gazeXCm, -1.0 + p.gazeYCm, 0.0});
+        put(lm::kIrisB, {3.0 + p.gazeXCm, -1.0 + p.gazeYCm, 0.0});
+    }
     if (p.headPoints) {
         put(lm::kForehead, {0.0, -8.0, 0.0});
         put(lm::kChin, {0.0, 9.0, 0.0});
@@ -130,6 +138,40 @@ void TestPitchSignAndMagnitude()
     p.yawDeg = 20;
     p.rollDeg = 10;
     CHECK_NEAR(Features(p).pitchDeg, 15.0, 3.0);
+}
+
+void TestGazeFromIris()
+{
+    Pose p;
+    p.irisPoints = true;
+    CHECK_NEAR(Features(p).gazeH, 0.0, 0.02);
+    CHECK_NEAR(Features(p).gazeV, 0.0, 0.02);
+    p.gazeXCm = 0.45;  // 0.3 semianchos hacia la derecha de la imagen
+    CHECK_NEAR(Features(p).gazeH, 0.3, 0.02);
+    p.gazeXCm = -0.45;
+    CHECK_NEAR(Features(p).gazeH, -0.3, 0.02);
+    p.gazeXCm = 0;
+    p.gazeYCm = 0.3;  // hacia abajo
+    CHECK_NEAR(Features(p).gazeV, 0.2, 0.02);
+    // El roll de la cabeza no debe cambiar la mirada (se mide sobre el eje de los ojos).
+    p.gazeXCm = 0.45;
+    p.gazeYCm = 0;
+    p.rollDeg = 20;
+    CHECK_NEAR(Features(p).gazeH, 0.3, 0.03);
+    CHECK_NEAR(Features(p).gazeV, 0.0, 0.03);
+    // El giro de la cabeza (yaw) tampoco lo mueve apreciablemente.
+    p.rollDeg = 0;
+    p.yawDeg = 20;
+    CHECK_NEAR(Features(p).gazeH, 0.3, 0.08);
+}
+
+void TestGazeWithoutIrisIsZeroAndFaceStaysValid()
+{
+    Pose p;  // sin puntos de iris (landmarks a cero)
+    const FaceFeatures f = Features(p);
+    CHECK(f.valid);
+    CHECK_NEAR(f.gazeH, 0.0, 1e-6);
+    CHECK_NEAR(f.gazeV, 0.0, 1e-6);
 }
 
 void TestPitchMissingPointsKeepsFaceValid()
@@ -324,6 +366,8 @@ int main()
     RUN(TestNeutralFace);
     RUN(TestPitchSignAndMagnitude);
     RUN(TestPitchMissingPointsKeepsFaceValid);
+    RUN(TestGazeFromIris);
+    RUN(TestGazeWithoutIrisIsZeroAndFaceStaysValid);
     RUN(TestYawSignAndMagnitude);
     RUN(TestYawMonotonic);
     RUN(TestRollDoesNotAffectOtherFeatures);

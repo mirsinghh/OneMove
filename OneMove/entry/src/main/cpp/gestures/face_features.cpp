@@ -84,6 +84,23 @@ bool ComputeFaceFeatures(const float *lm, FaceFeatures *out)
     // Frente/barbilla invertidas o degeneradas: no se pierde el rostro (los demas rasgos siguen valiendo),
     // solo no hay inclinacion (0). z menor = mas cerca de la camara; mirando arriba la barbilla se acerca.
     out->pitchDeg = faceHeight > 0.5f * eyeDist ? std::atan2(fz - cz, faceHeight) * kRadToDeg : 0.0f;
+    // Mirada: desplazamiento del iris respecto al centro de las esquinas de cada ojo, sobre el eje de los ojos (u) y
+    // su perpendicular (v), en semianchos de ojo. Si el modelo no da iris validos, se queda en 0.
+    auto gazeOf = [&](int outer, int inner, int iris, float *h, float *v) {
+        const P2 o = At(lm, outer), i = At(lm, inner), c = At(lm, iris);
+        const float half = Dist(o, i) / 2.0f;
+        if (!(half > 1e-3f)) return false;
+        const float mx = (o.x + i.x) / 2.0f, my = (o.y + i.y) / 2.0f;
+        *h = ((c.x - mx) * ux + (c.y - my) * uy) / half;
+        *v = (-(c.x - mx) * uy + (c.y - my) * ux) / half;
+        return std::isfinite(*h) && std::isfinite(*v) && std::fabs(*h) <= 2.0f && std::fabs(*v) <= 2.0f;
+    };
+    float hA = 0, vA = 0, hB = 0, vB = 0;
+    if (gazeOf(lm::kEyeAOuter, lm::kEyeAInner, lm::kIrisA, &hA, &vA) &&
+        gazeOf(lm::kEyeBOuter, lm::kEyeBInner, lm::kIrisB, &hB, &vB)) {
+        out->gazeH = (hA + hB) / 2.0f;
+        out->gazeV = (vA + vB) / 2.0f;
+    }
     out->mar = Dist(At(lm, lm::kInnerLipUpper), At(lm, lm::kInnerLipLower)) / mouthW;
     out->valid = true;
     return true;

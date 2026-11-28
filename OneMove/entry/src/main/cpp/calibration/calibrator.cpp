@@ -14,6 +14,11 @@ float MinDelta(Gesture g)
         case Gesture::HeadRight:
         case Gesture::HeadUp:
         case Gesture::HeadDown: return 6.0f;   // grados
+        case Gesture::WinkLeft:
+        case Gesture::WinkRight: return 0.06f;  // asimetria de EAR
+        case Gesture::GazeLeft:
+        case Gesture::GazeRight:
+        case Gesture::GazeUp: return 0.08f;     // semianchos de ojo
         case Gesture::MouthOpen: return 0.08f;  // MAR
         case Gesture::EyesClosed: return 0.06f; // EAR
     }

@@ -224,6 +224,77 @@ void test_signal_mapping()
 
 }  // namespace
 
+void test_wink_and_gaze_signal_mapping()
+{
+    FaceFeatures f;
+    f.valid = true;
+    f.earA = 0.10f;  // ojo A cerrado, ojo B abierto
+    f.earB = 0.30f;
+    f.gazeH = 0.4f;  // iris hacia la derecha de la imagen
+    f.gazeV = 0.2f;  // iris hacia abajo
+    float out[kGestureCount];
+    ComputeSignals(f, true, out);  // con espejo: B = ojo derecho del usuario, A = izquierdo
+    CHECK_NEAR(out[static_cast<int>(Gesture::WinkLeft)], 0.20, 1e-5);
+    CHECK_NEAR(out[static_cast<int>(Gesture::WinkRight)], -0.20, 1e-5);
+    CHECK_NEAR(out[static_cast<int>(Gesture::GazeRight)], 0.4, 1e-5);
+    CHECK_NEAR(out[static_cast<int>(Gesture::GazeLeft)], -0.4, 1e-5);
+    CHECK_NEAR(out[static_cast<int>(Gesture::GazeUp)], -0.2, 1e-5);
+    ComputeSignals(f, false, out);  // sin espejo se invierte lo lateral
+    CHECK_NEAR(out[static_cast<int>(Gesture::WinkLeft)], -0.20, 1e-5);
+    CHECK_NEAR(out[static_cast<int>(Gesture::WinkRight)], 0.20, 1e-5);
+    CHECK_NEAR(out[static_cast<int>(Gesture::GazeLeft)], 0.4, 1e-5);
+    // Los dos ojos cerrados a la vez (parpadeo) no son un guiño.
+    f.earA = 0.10f;
+    f.earB = 0.10f;
+    ComputeSignals(f, true, out);
+    CHECK_NEAR(out[static_cast<int>(Gesture::WinkLeft)], 0.0, 1e-5);
+    CHECK_NEAR(out[static_cast<int>(Gesture::WinkRight)], 0.0, 1e-5);
+}
+
+void test_new_gestures_start_disabled_and_need_calibration()
+{
+    for (Gesture g : {Gesture::HeadUp, Gesture::HeadDown, Gesture::WinkLeft, Gesture::WinkRight, Gesture::GazeLeft,
+                      Gesture::GazeRight, Gesture::GazeUp}) {
+        CHECK(GestureNeedsCalibration(g));
+        CHECK(!DefaultParams(g).enabled);
+        Gesture back;
+        CHECK(GestureFromName(GestureName(g), &back) && back == g);
+    }
+    CHECK(!GestureNeedsCalibration(Gesture::EyesClosed));
+}
+
+void test_wink_event_after_enabling()
+{
+    GestureTracker tr;
+    tr.SetEnabled(Gesture::WinkLeft, true);
+    std::vector<GestureEventOut> events;
+    int64_t t = 1000;
+    auto frame = [&](float earA, float earB) {
+        FrameObservation o;
+        o.timestampMs = t;
+        o.tracking = true;
+        o.imageMirrored = true;
+        o.features.valid = true;
+        o.features.eyeDistance = 100;
+        o.features.earA = earA;
+        o.features.earB = earB;
+        tr.Update(o, &events);
+        t += 33;
+    };
+    for (int i = 0; i < 15; ++i) frame(0.30f, 0.30f);
+    for (int i = 0; i < 25; ++i) frame(0.10f, 0.30f);  // ~800 ms con el ojo izquierdo del usuario cerrado
+    for (int i = 0; i < 15; ++i) frame(0.30f, 0.30f);
+    int wl = 0, wr = 0, ec = 0;
+    for (const auto &e : events) {
+        wl += (e.gesture == Gesture::WinkLeft);
+        wr += (e.gesture == Gesture::WinkRight);
+        ec += (e.gesture == Gesture::EyesClosed);
+    }
+    CHECK(wl == 1);
+    CHECK(wr == 0);
+    CHECK(ec == 0);  // el ojo abierto impide que cuente como ojos cerrados
+}
+
 int main()
 {
     RUN(test_head_right_held_emits_one_event);
@@ -241,5 +312,8 @@ int main()
     RUN(test_simultaneous_gestures_each_once);
     RUN(test_timestamp_going_backwards_does_not_crash_or_emit_spurious);
     RUN(test_signal_mapping);
+    RUN(test_wink_and_gaze_signal_mapping);
+    RUN(test_new_gestures_start_disabled_and_need_calibration);
+    RUN(test_wink_event_after_enabling);
     TEST_MAIN_END();
 }

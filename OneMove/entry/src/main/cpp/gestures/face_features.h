@@ -22,6 +22,11 @@ struct FaceFeatures {
     // separacion en el eje vertical de la cara: + = mirando hacia ARRIBA, - = hacia abajo. APROXIMADA y con un
     // desfase propio de cada persona y de como sujeta el telefono: por eso HEAD_UP/DOWN requieren calibracion.
     float pitchDeg = 0;
+    // Mirada respecto a la cabeza (posicion del iris entre las esquinas del ojo, media de los dos ojos, en
+    // semianchos de ojo): gazeH + = el iris se desplaza hacia la derecha de la IMAGEN; gazeV + = hacia abajo.
+    // No depende del giro de la cabeza. Valores tipicos: reposo ~0, mirando de lado ~+-0.3..0.5.
+    float gazeH = 0;
+    float gazeV = 0;
 };
 
 // `lm`: kMeshLandmarkCount puntos (x, y, z) consecutivos en pixeles de la imagen (la z no se usa todavia).

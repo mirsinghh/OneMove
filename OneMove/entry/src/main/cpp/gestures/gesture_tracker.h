@@ -11,6 +11,10 @@
 //   HEAD_LEFT / HEAD_RIGHT : giro estimado de la cabeza en GRADOS hacia ese lado, visto desde el USUARIO.
 //   MOUTH_OPEN             : MAR = apertura de labios internos / ancho de boca (sin unidades).
 //   EYES_CLOSED            : EAR del ojo MAS ABIERTO (sin unidades); se activa por DEBAJO del umbral.
+//   WINK_LEFT / WINK_RIGHT : asimetria de apertura = (EAR del ojo contrario - EAR del ojo guiñado); un guiño da ~0.15-0.2,
+//                            un parpadeo normal (los dos ojos a la vez) da ~0. Es el ojo del USUARIO.
+//   GAZE_LEFT/RIGHT/UP     : desplazamiento del iris respecto a las esquinas del ojo, en semianchos de ojo (sin
+//                            unidades); NO depende del giro de la cabeza. Experimental: requiere calibrar.
 //   HEAD_UP / HEAD_DOWN    : inclinacion estimada de la cabeza en GRADOS hacia arriba / abajo. Su reposo depende de
 //                            la persona y del angulo del telefono, asi que NO tienen umbral fiable sin calibrar
 //                            (GestureNeedsCalibration): el motor los arranca desactivados.
@@ -26,8 +30,11 @@
 
 namespace motionaccess {
 
-enum class Gesture : int { HeadLeft = 0, HeadRight = 1, MouthOpen = 2, EyesClosed = 3, HeadUp = 4, HeadDown = 5 };
-constexpr int kGestureCount = 6;
+enum class Gesture : int {
+    HeadLeft = 0, HeadRight = 1, MouthOpen = 2, EyesClosed = 3, HeadUp = 4, HeadDown = 5,
+    WinkLeft = 6, WinkRight = 7, GazeLeft = 8, GazeRight = 9, GazeUp = 10
+};
+constexpr int kGestureCount = 11;
 
 const char *GestureName(Gesture g);                         // "HEAD_LEFT", ...
 bool GestureFromName(const std::string &name, Gesture *g);  // false si no se conoce
