@@ -3,7 +3,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import native, { CalibrationSample } from 'libentry.so';
 import { availableGestures, GestureDef } from '../models/GestureLibrary';
-import { CalibrationProfile, GestureConfig, GestureEvent, UserProfile } from '../models/Models';
+import { CalibrationProfile, GestureConfig, GestureEvent, UserProfile, VoluntaryFilters } from '../models/Models';
 import { gestureBus } from './GestureBus';
 import { profileService } from './ProfileService';
 
@@ -99,6 +99,10 @@ export class NativeEngineService {
           g.cooldownMs = tmpl.cooldownMs;
         }
       });
+      const filterRc = native.setVoluntaryFilter(VoluntaryFilters.minScore(profile.voluntaryFilter));
+      if (filterRc !== 0) {
+        hilog.error(DOMAIN, TAG, 'setVoluntaryFilter failed: %{public}d', filterRc);
+      }
       const rc = native.setEngineProfile(JSON.stringify(cal));
       if (rc !== 0) {
         hilog.error(DOMAIN, TAG, 'setEngineProfile failed: %{public}d', rc);

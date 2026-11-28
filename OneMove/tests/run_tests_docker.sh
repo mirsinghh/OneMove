@@ -22,6 +22,7 @@ build_run() {
 
 build_run test_face_features /src/tests/gestures/test_face_features.cpp $CPP/gestures/face_features.cpp
 build_run test_face_pipeline /src/tests/vision/test_face_pipeline.cpp $CPP/vision/face_pipeline.cpp $CPP/vision/preprocess.cpp
-build_run test_gesture_tracker /src/tests/gestures/test_gesture_tracker.cpp $CPP/gestures/gesture_tracker.cpp $CPP/gestures/face_features.cpp
-build_run test_calibration /src/tests/calibration/test_calibration.cpp $CPP/calibration/calibrator.cpp $CPP/calibration/profile_json.cpp $CPP/gestures/gesture_tracker.cpp $CPP/gestures/face_features.cpp $CPP/common/mini_json.cpp
+build_run test_gesture_tracker /src/tests/gestures/test_gesture_tracker.cpp $CPP/gestures/gesture_tracker.cpp $CPP/gestures/face_features.cpp $CPP/gestures/voluntary_model.cpp $CPP/common/mini_json.cpp
+build_run test_voluntary /src/tests/gestures/test_voluntary.cpp $CPP/gestures/voluntary_model.cpp $CPP/gestures/gesture_tracker.cpp $CPP/gestures/face_features.cpp $CPP/common/mini_json.cpp
+build_run test_calibration /src/tests/calibration/test_calibration.cpp $CPP/calibration/calibrator.cpp $CPP/calibration/profile_json.cpp $CPP/gestures/gesture_tracker.cpp $CPP/gestures/face_features.cpp $CPP/gestures/voluntary_model.cpp $CPP/common/mini_json.cpp
 echo "TODAS LAS PRUEBAS OK"

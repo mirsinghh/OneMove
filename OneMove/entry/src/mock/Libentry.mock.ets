@@ -43,6 +43,12 @@ const NativeMock: Record<string, Object> = {
   },
   'calibrationCancel': () => {
   },
+  'setVoluntaryFilter': (minScore: number) => {
+    return -1;
+  },
+  'setVoluntaryModel': (modelJson: string) => {
+    return -1;
+  },
   'getEngineProfile': () => {
     return '';
   },

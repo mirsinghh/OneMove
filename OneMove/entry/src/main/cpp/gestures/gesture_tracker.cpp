@@ -101,6 +101,8 @@ void GestureTracker::SetEnabled(Gesture g, bool enabled)
 void GestureTracker::Reset()
 {
     for (auto &s : state_) s = PerGesture();
+    history_.clear();
+    for (auto &o : onsets_) o.clear();
     haveSmoothed_ = false;
     anyValid_ = false;
     lost_ = true;
@@ -141,6 +143,12 @@ void GestureTracker::Update(const FrameObservation &obs, std::vector<GestureEven
     anyValid_ = true;
     lost_ = false;
 
+    HistoryFrame hf;
+    hf.ts = ts;
+    for (int i = 0; i < kGestureCount; ++i) hf.s[i] = smoothed_[i];
+    history_.push_back(hf);
+    while (!history_.empty() && ts - history_.front().ts > kHistoryMs) history_.pop_front();
+
     for (int i = 0; i < kGestureCount; ++i) Step(i, smoothed_[i], ts, events);
 }
 
@@ -164,6 +172,10 @@ void GestureTracker::Step(int idx, float value, int64_t ts, std::vector<GestureE
                 s.state = GestureState::Candidate;
                 s.startMs = ts;
                 s.peak = value;
+                onsets_[idx].push_back(ts);
+                while (!onsets_[idx].empty() && ts - onsets_[idx].front() > kOnsetWindowMs + kHistoryMs) {
+                    onsets_[idx].pop_front();
+                }
             }
             break;
         case GestureState::Candidate:
@@ -182,6 +194,8 @@ void GestureTracker::Step(int idx, float value, int64_t ts, std::vector<GestureE
                     const float span = std::max(1e-6f, std::fabs(p.activationThreshold - p.baseline));
                     const float excess = std::fabs(s.peak - p.activationThreshold);
                     ev.confidence = std::min(1.0f, 0.5f + 0.5f * excess / span);
+                    ev.voluntaryFeatures = VoluntaryFeaturesFor(idx, s, ts);
+                    ev.voluntary = VoluntaryScore(voluntaryModel_, ev.voluntaryFeatures);
                     events->push_back(ev);
                 }
             }
@@ -197,6 +211,80 @@ void GestureTracker::Step(int idx, float value, int64_t ts, std::vector<GestureE
             if (ts - s.releasedMs >= p.cooldownMs && released) s = PerGesture();
             break;
     }
+}
+
+namespace {
+
+// Senales que son la misma magnitud con distinto signo (giro izquierda/derecha, arriba/abajo): su movimiento
+// conjunto no cuenta como "otro movimiento".
+Gesture MirrorOf(Gesture g)
+{
+    switch (g) {
+        case Gesture::HeadLeft: return Gesture::HeadRight;
+        case Gesture::HeadRight: return Gesture::HeadLeft;
+        case Gesture::HeadUp: return Gesture::HeadDown;
+        case Gesture::HeadDown: return Gesture::HeadUp;
+        default: return g;
+    }
+}
+
+float Clamp01(float v)
+{
+    return std::max(0.0f, std::min(1.0f, v));
+}
+
+}  // namespace
+
+VoluntaryFeatures GestureTracker::VoluntaryFeaturesFor(int idx, const PerGesture &s, int64_t ts) const
+{
+    VoluntaryFeatures f;
+    const GestureParams &p = params_[idx];
+    const float span = std::max(1e-6f, std::fabs(p.activationThreshold - p.baseline));
+
+    // 0 excess: cuanto supera el umbral en el punto mas extremo.
+    f.v[0] = Clamp01(std::fabs(s.peak - p.activationThreshold) / span);
+
+    // Ventana del candidato: desde que cruzo el umbral hasta ahora.
+    std::vector<const HistoryFrame *> win;
+    for (const HistoryFrame &h : history_) {
+        if (h.ts >= s.startMs && h.ts <= ts) win.push_back(&h);
+    }
+
+    // 1 instability: desviacion tipica de la senal en la ventana, respecto a la amplitud del gesto.
+    if (win.size() >= 3) {
+        double mean = 0;
+        for (const HistoryFrame *h : win) mean += h->s[idx];
+        mean /= static_cast<double>(win.size());
+        double var = 0;
+        for (const HistoryFrame *h : win) var += (h->s[idx] - mean) * (h->s[idx] - mean);
+        var /= static_cast<double>(win.size());
+        f.v[1] = Clamp01(static_cast<float>(std::sqrt(var)) / span);
+    }
+
+    // 2 recentOnsets: inicios previos de este gesto en los kOnsetWindowMs anteriores al actual.
+    int prior = 0;
+    for (int64_t t : onsets_[idx]) {
+        if (t < s.startMs && s.startMs - t <= kOnsetWindowMs) ++prior;
+    }
+    f.v[2] = std::min(prior, 4) / 4.0f;
+
+    // 3 otherMotion: movimiento (variacion total por segundo / amplitud) de las demas senales en la ventana.
+    // Se ignoran las que son el espejo de esta y las que aun no estan calibradas (su ruido no es movimiento).
+    float worst = 0;
+    if (win.size() >= 2) {
+        const double dtSec = std::max(0.2, static_cast<double>(win.back()->ts - win.front()->ts) / 1000.0);
+        const Gesture mirror = MirrorOf(static_cast<Gesture>(idx));
+        for (int j = 0; j < kGestureCount; ++j) {
+            if (j == idx || j == static_cast<int>(mirror)) continue;
+            if (!params_[j].enabled && GestureNeedsCalibration(static_cast<Gesture>(j))) continue;
+            double total = 0;
+            for (size_t k = 1; k < win.size(); ++k) total += std::fabs(win[k]->s[j] - win[k - 1]->s[j]);
+            const float spanJ = std::max(1e-6f, std::fabs(params_[j].activationThreshold - params_[j].baseline));
+            worst = std::max(worst, static_cast<float>(total / dtSec) / spanJ);
+        }
+    }
+    f.v[3] = Clamp01(worst);
+    return f;
 }
 
 }  // namespace motionaccess

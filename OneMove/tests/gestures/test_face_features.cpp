@@ -25,6 +25,8 @@ struct Pose {
     double noisePx = 0;
     uint32_t seed = 1;
     double cx = 300, cy = 300;
+    double pitchDeg = 0;   // + = mirando hacia ARRIBA (la barbilla se acerca a la camara)
+    bool headPoints = false;  // define frente (10) y barbilla (152); sin ellos no hay inclinacion pero el rostro vale
 };
 
 struct P3 {
@@ -43,6 +45,11 @@ std::vector<float> MakeFace(const Pose &p)
     const double h = p.eyeHalf;
     const double m = p.mouthOpenCm / 2.0;
     auto put = [&](int idx, P3 q) {
+        // pitch sobre el eje horizontal (antes del yaw): y' = y cos + z sin ; z' = -y sin + z cos
+        const double pitch = p.pitchDeg * kPi / 180.0;
+        const double yp = q.y * std::cos(pitch) + q.z * std::sin(pitch);
+        const double zp = -q.y * std::sin(pitch) + q.z * std::cos(pitch);
+        q = {q.x, yp, zp};
         // yaw sobre el eje vertical: la nariz (z=-3) pasa a x' = +3 sin(yaw) para yaw > 0
         const double yaw = p.yawDeg * kPi / 180.0;
         const double xr = q.x * std::cos(yaw) - q.z * std::sin(yaw);
@@ -80,6 +87,10 @@ std::vector<float> MakeFace(const Pose &p)
     put(lm::kMouthCornerB, {2.5, 4.5, 0.5});
     put(lm::kInnerLipUpper, {0.0, 4.5 - m, 0.0});
     put(lm::kInnerLipLower, {0.0, 4.5 + m, 0.0});
+    if (p.headPoints) {
+        put(lm::kForehead, {0.0, -8.0, 0.0});
+        put(lm::kChin, {0.0, 9.0, 0.0});
+    }
     return lm;
 }
 
@@ -101,6 +112,32 @@ void TestNeutralFace()
     CHECK_NEAR(f.earB, 0.30, 0.01);
     CHECK_NEAR(f.mar, 0.0, 0.001);
     CHECK_NEAR(f.eyeDistance, 9.0 * 40.0, 0.5);
+}
+
+void TestPitchSignAndMagnitude()
+{
+    Pose p;
+    p.headPoints = true;
+    CHECK_NEAR(Features(p).pitchDeg, 0.0, 0.5);
+    for (double deg : {10.0, 20.0, 30.0}) {
+        p.pitchDeg = deg;
+        CHECK_NEAR(Features(p).pitchDeg, deg, 1.0);    // arriba = positivo
+        p.pitchDeg = -deg;
+        CHECK_NEAR(Features(p).pitchDeg, -deg, 1.0);   // abajo = negativo
+    }
+    // El yaw y el roll no deben mover la inclinacion.
+    p.pitchDeg = 15;
+    p.yawDeg = 20;
+    p.rollDeg = 10;
+    CHECK_NEAR(Features(p).pitchDeg, 15.0, 3.0);
+}
+
+void TestPitchMissingPointsKeepsFaceValid()
+{
+    Pose p;  // sin frente ni barbilla (landmarks a cero): el rostro sigue siendo valido, sin inclinacion
+    const FaceFeatures f = Features(p);
+    CHECK(f.valid);
+    CHECK_NEAR(f.pitchDeg, 0.0, 1e-6);
 }
 
 void TestYawSignAndMagnitude()
@@ -285,6 +322,8 @@ void TestInvalidInputs()
 int main()
 {
     RUN(TestNeutralFace);
+    RUN(TestPitchSignAndMagnitude);
+    RUN(TestPitchMissingPointsKeepsFaceValid);
     RUN(TestYawSignAndMagnitude);
     RUN(TestYawMonotonic);
     RUN(TestRollDoesNotAffectOtherFeatures);

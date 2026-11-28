@@ -81,9 +81,9 @@ bool ComputeFaceFeatures(const float *lm, FaceFeatures *out)
     const float fx = lm[lm::kForehead * 3], fy = lm[lm::kForehead * 3 + 1], fz = lm[lm::kForehead * 3 + 2];
     const float cx = lm[lm::kChin * 3], cy = lm[lm::kChin * 3 + 1], cz = lm[lm::kChin * 3 + 2];
     const float faceHeight = (cx - fx) * vx + (cy - fy) * vy;
-    if (!(faceHeight > 0.5f * eyeDist)) return false;  // frente/barbilla invertidas o degeneradas
-    // z menor = mas cerca de la camara. Mirando arriba la barbilla se acerca y la frente se aleja.
-    out->pitchDeg = std::atan2(fz - cz, faceHeight) * kRadToDeg;
+    // Frente/barbilla invertidas o degeneradas: no se pierde el rostro (los demas rasgos siguen valiendo),
+    // solo no hay inclinacion (0). z menor = mas cerca de la camara; mirando arriba la barbilla se acerca.
+    out->pitchDeg = faceHeight > 0.5f * eyeDist ? std::atan2(fz - cz, faceHeight) * kRadToDeg : 0.0f;
     out->mar = Dist(At(lm, lm::kInnerLipUpper), At(lm, lm::kInnerLipLower)) / mouthW;
     out->valid = true;
     return true;

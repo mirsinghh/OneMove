@@ -39,6 +39,27 @@ export interface GestureEvent {
   confidence: number;
   durationMs: number;
   timestampMs: number;
+  /** 0..1: estimated probability that the gesture was deliberate (absent on simulated events). */
+  voluntary?: number;
+}
+
+/**
+ * How strictly the engine discards movements that look natural (speaking, chewing, yawning, looking around)
+ * instead of deliberate. The classifier's weights are provisional, so this is a per-person setting: 'off' for
+ * people with tremor or very weak movements who must never lose a real command.
+ */
+export class VoluntaryFilters {
+  static readonly OFF: string = 'off';
+  static readonly NORMAL: string = 'normal';
+  static readonly STRICT: string = 'strict';
+
+  /** Minimum voluntary score for an event to be delivered. */
+  static minScore(level: string | undefined): number {
+    if (level === VoluntaryFilters.OFF) {
+      return 0;
+    }
+    return level === VoluntaryFilters.STRICT ? 0.6 : 0.35;
+  }
 }
 
 export interface GestureConfig {
@@ -77,6 +98,8 @@ export interface UserProfile {
   navigationMode: string;
   scanIntervalMs: number;
   layoutSide: LayoutSide;
+  /** VoluntaryFilters.*; absent = 'normal'. */
+  voluntaryFilter?: string;
 }
 
 /** Visual family of a message: drives its colour (urgent = red, need = blue, comfort = yellow, ok = green). */

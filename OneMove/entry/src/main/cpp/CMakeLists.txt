@@ -23,6 +23,7 @@ add_library(entry SHARED
     vision/live_engine.cpp
     vision/live_napi.cpp
     gestures/gesture_tracker.cpp
+    gestures/voluntary_model.cpp
     calibration/calibrator.cpp
     calibration/profile_json.cpp
     common/mini_json.cpp

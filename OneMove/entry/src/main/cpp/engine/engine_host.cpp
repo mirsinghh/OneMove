@@ -78,6 +78,18 @@ int32_t EngineHostSetProfile(const std::string &profileJson)
     return g_engine ? g_engine->setCalibrationProfile(profileJson) : kErrNotInitialized;
 }
 
+int32_t EngineHostSetVoluntaryFilter(float minScore)
+{
+    std::lock_guard<std::mutex> lk(g_mtx);
+    return g_engine ? g_engine->setVoluntaryFilter(minScore) : kErrNotInitialized;
+}
+
+int32_t EngineHostSetVoluntaryModel(const std::string &modelJson)
+{
+    std::lock_guard<std::mutex> lk(g_mtx);
+    return g_engine ? g_engine->setVoluntaryModel(modelJson) : kErrNotInitialized;
+}
+
 void EngineHostReset()
 {
     std::lock_guard<std::mutex> lk(g_mtx);

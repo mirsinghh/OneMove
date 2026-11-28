@@ -14,6 +14,7 @@
 #include "calibration/profile_json.h"
 #include "engine_api.h"
 #include "gestures/gesture_tracker.h"
+#include "gestures/voluntary_model.h"
 #include "hilog/log.h"
 #include "vision/live_engine.h"
 
@@ -148,6 +149,17 @@ public:
                 n.confidence = e.confidence;
                 n.durationMs = e.durationMs;
                 n.timestampMs = e.timestampMs;
+                n.voluntary = e.voluntary;
+                // Registro de rasgos y puntuacion: material para entrenar/afinar el clasificador con datos reales.
+                OH_LOG_INFO(LOG_APP,
+                            "evento %{public}s vol=%{public}d%% f=[%{public}d %{public}d %{public}d %{public}d]%{public}s",
+                            n.gesture.c_str(), static_cast<int>(e.voluntary * 100),
+                            static_cast<int>(e.voluntaryFeatures.v[0] * 100),
+                            static_cast<int>(e.voluntaryFeatures.v[1] * 100),
+                            static_cast<int>(e.voluntaryFeatures.v[2] * 100),
+                            static_cast<int>(e.voluntaryFeatures.v[3] * 100),
+                            e.voluntary < minVoluntary_ ? " DESCARTADO" : "");
+                if (e.voluntary < minVoluntary_) continue;  // movimiento natural, no una orden
                 onGesture_(n);
             }
         }
@@ -228,6 +240,21 @@ public:
         return kOk;
     }
 
+    int32_t setVoluntaryFilter(float minScore) override
+    {
+        if (!(minScore >= 0.0f && minScore <= 1.0f)) return kErrInvalidArgument;
+        minVoluntary_ = minScore;
+        return kOk;
+    }
+
+    int32_t setVoluntaryModel(const std::string &modelJson) override
+    {
+        VoluntaryModel m;
+        if (!VoluntaryModelFromJson(modelJson, &m)) return kErrInvalidArgument;
+        tracker_.SetVoluntaryModel(m);
+        return kOk;
+    }
+
     void reset() override
     {
         tracker_.Reset();
@@ -267,6 +294,7 @@ private:
     std::vector<GestureEventOut> events_;
     int noFaceFrames_ = 0;
     int rotationHint_ = -1;
+    float minVoluntary_ = 0.35f;  // filtro conservador por defecto: un temblor o un gesto debil no debe perderse
     int statsFrames_ = 0;
     double statsMs_ = 0;
 };

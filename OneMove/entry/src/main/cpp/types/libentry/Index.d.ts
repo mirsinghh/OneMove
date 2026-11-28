@@ -115,3 +115,9 @@ export const calibrationFinish: () => string;
 export const calibrationCancel: () => void;
 export const getEngineProfile: () => string;
 export const setEngineProfile: (profileJson: string) => number;
+
+// Voluntary / involuntary filter. Every gesture event carries "voluntary" (0..1) in its JSON; the engine drops
+// events below minScore (0 = deliver everything). The classifier weights are provisional (see
+// cpp/gestures/voluntary_model.h) and can be replaced with a JSON model trained on real data.
+export const setVoluntaryFilter: (minScore: number) => number;
+export const setVoluntaryModel: (modelJson: string) => number;

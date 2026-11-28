@@ -33,3 +33,26 @@ Pause, Resume). Los perfiles se guardan en el dispositivo (`ProfileService`, Pre
 fábrica (Anna, Leo) no se modifican, se copian. `engine/ProfileValidation.ets` impide guardar un perfil que dejaría
 a la persona sin poder seleccionar (ningún gesto en «Select», o navegación directa sin «Next»/«Previous») y avisa
 cuando se usa para seleccionar un gesto fácil de activar sin querer o que aún necesita calibración.
+
+## Voluntario vs involuntario
+Cada evento de gesto lleva `voluntary` (0..1) = probabilidad estimada de que sea una **orden deliberada** y no un
+movimiento natural (hablar, masticar, bostezar, mirar alrededor, temblor). Es una regresión logística
+(`cpp/gestures/voluntary_model.{h,cpp}`) sobre 4 rasgos temporales de la ventana del gesto:
+
+| Rasgo | Qué mide | Efecto en la puntuación |
+|---|---|---|
+| `excess` | cuánto supera el umbral de activación | sube (un gesto claro suele ser deliberado) |
+| `instability` | desviación típica de la señal durante el gesto / su amplitud | baja (una orden se **mantiene** estable) |
+| `recentOnsets` | veces que ese gesto empezó en los 3 s previos | baja (hablar/masticar repiten; una orden es aislada) |
+| `otherMotion` | movimiento de las demás señales durante el gesto | baja (una orden se hace con el resto de la cara quieto) |
+
+- El motor **filtra** los eventos con `voluntary` menor que el mínimo del perfil: **Off** (0), **Normal** (0,35) o
+  **Estricto** (0,6). Se elige por persona en el editor de perfiles (por defecto Normal).
+- **Honestidad sobre el modelo:** los pesos son **provisionales**, fijados a mano; **no** están entrenados con
+  datos reales de personas con discapacidad motriz. Por eso el filtro es conservador y se puede apagar: un temblor
+  o un movimiento débil pero deliberado no debe perder una orden (hay una prueba que lo vigila).
+- **Cómo entrenarlo de verdad:** cada evento se registra (`hilog`, etiqueta `MotionAccessEngine`) con su
+  puntuación y los 4 rasgos. Con grabaciones etiquetadas (tareas deliberadas frente a hablar, comer, mirar
+  alrededor) se ajustan los pesos fuera de línea y se cargan con `setVoluntaryModel(json)`
+  (`{"schemaVersion":1,"weights":[w0,w1,w2,w3],"bias":b}`) sin cambiar la app.
+- Los eventos simulados (Mock Engine) no llevan `voluntary`.

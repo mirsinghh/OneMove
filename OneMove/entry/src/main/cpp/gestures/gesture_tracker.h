@@ -17,10 +17,12 @@
 // Los valores por defecto son PROVISIONALES: salen de pruebas informales, no de una poblacion.
 
 #include <cstdint>
+#include <deque>
 #include <string>
 #include <vector>
 
 #include "gestures/face_features.h"
+#include "gestures/voluntary_model.h"
 
 namespace motionaccess {
 
@@ -62,6 +64,10 @@ struct GestureEventOut {
     float confidence = 0;  // puntuacion 0.5..1 segun cuanto supera el umbral (no es una probabilidad)
     int durationMs = 0;
     int64_t timestampMs = 0;
+    // Probabilidad estimada (0..1) de que sea un gesto DELIBERADO y no un movimiento natural (voluntary_model.h).
+    // El tracker SIEMPRE emite el evento: filtrar por esta puntuacion es decision del llamador.
+    float voluntary = 1.0f;
+    VoluntaryFeatures voluntaryFeatures;  // rasgos con los que se calculo (para registrar y entrenar)
 };
 
 enum class GestureState : int { Idle = 0, Candidate = 1, Confirmed = 2, Cooldown = 3 };
@@ -83,6 +89,11 @@ public:
     GestureState State(Gesture g) const { return state_[static_cast<int>(g)].state; }
     void Reset();
 
+    void SetVoluntaryModel(const VoluntaryModel &m) { voluntaryModel_ = m; }
+    const VoluntaryModel &GetVoluntaryModel() const { return voluntaryModel_; }
+
+    static constexpr int kHistoryMs = 5000;        // ventana de senal suavizada que se conserva
+    static constexpr int kOnsetWindowMs = 3000;    // "inicios recientes" del mismo gesto
     static constexpr int kLostGraceMs = 400;   // un fallo suelto del detector no pausa los gestos
     static constexpr float kEmaTauMs = 50.0f;  // constante de tiempo del EMA (independiente del FPS)
     static constexpr int kMaxGapMs = 500;      // un hueco mayor reinicia el filtro
@@ -95,7 +106,13 @@ private:
         float peak = 0;           // valor mas extremo desde el inicio
     };
 
+    struct HistoryFrame {
+        int64_t ts = 0;
+        float s[kGestureCount] = {};
+    };
+
     void Step(int idx, float value, int64_t ts, std::vector<GestureEventOut> *events);
+    VoluntaryFeatures VoluntaryFeaturesFor(int idx, const PerGesture &s, int64_t ts) const;
 
     GestureParams params_[kGestureCount];
     PerGesture state_[kGestureCount];
@@ -105,6 +122,9 @@ private:
     int64_t lastValidTs_ = 0;
     bool anyValid_ = false;
     bool lost_ = true;  // hasta el primer fotograma valido no hay seguimiento
+    std::deque<HistoryFrame> history_;            // senal suavizada reciente (para los rasgos de voluntariedad)
+    std::deque<int64_t> onsets_[kGestureCount];   // cuando empezo cada candidato recientemente
+    VoluntaryModel voluntaryModel_;
 };
 
 }  // namespace motionaccess

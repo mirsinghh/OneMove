@@ -149,9 +149,10 @@ napi_value InitEngineNapi(napi_env env, napi_callback_info info)
         char buf[256];
         std::snprintf(buf, sizeof(buf),
                       "{\"schemaVersion\":%d,\"gesture\":\"%s\",\"confidence\":%.3f,\"durationMs\":%d,"
-                      "\"timestampMs\":%lld}",
+                      "\"timestampMs\":%lld,\"voluntary\":%.3f}",
                       motionaccess::kSchemaVersion, JsonEscape(e.gesture).c_str(), static_cast<double>(e.confidence),
-                      static_cast<int>(e.durationMs), static_cast<long long>(e.timestampMs));
+                      static_cast<int>(e.durationMs), static_cast<long long>(e.timestampMs),
+                      static_cast<double>(e.voluntary));
         Emit(0, buf);
     };
     auto onStatus = [](const motionaccess::StatusEventNative &e) {
@@ -265,6 +266,34 @@ napi_value SetEngineProfileNapi(napi_env env, napi_callback_info info)
     return MakeInt(env, motionaccess::EngineHostSetProfile(json));
 }
 
+// setVoluntaryFilter(minScore: number): number  (0 = do not filter; returns 0 on success)
+napi_value SetVoluntaryFilterNapi(napi_env env, napi_callback_info info)
+{
+    size_t argc = 1;
+    napi_value args[1] = {nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    double v = 0;
+    if (argc < 1 || napi_get_value_double(env, args[0], &v) != napi_ok) {
+        napi_throw_type_error(env, nullptr, "setVoluntaryFilter(minScore: number) expected");
+        return nullptr;
+    }
+    return MakeInt(env, motionaccess::EngineHostSetVoluntaryFilter(static_cast<float>(v)));
+}
+
+// setVoluntaryModel(modelJson: string): number  (0 = OK)
+napi_value SetVoluntaryModelNapi(napi_env env, napi_callback_info info)
+{
+    size_t argc = 1;
+    napi_value args[1] = {nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    std::string json;
+    if (argc < 1 || !GetString(env, args[0], json)) {
+        napi_throw_type_error(env, nullptr, "setVoluntaryModel(modelJson: string) expected");
+        return nullptr;
+    }
+    return MakeInt(env, motionaccess::EngineHostSetVoluntaryModel(json));
+}
+
 napi_value ReleaseEngineNapi(napi_env env, napi_callback_info /*info*/)
 {
     motionaccess::EngineHostRelease(); // first: no more events after this returns
@@ -285,6 +314,8 @@ void RegisterEngineNapi(napi_env env, napi_value exports)
         {"calibrationCapture", nullptr, CalibrationCaptureNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"calibrationFinish", nullptr, CalibrationFinishNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"calibrationCancel", nullptr, CalibrationCancelNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"setVoluntaryFilter", nullptr, SetVoluntaryFilterNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"setVoluntaryModel", nullptr, SetVoluntaryModelNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"getEngineProfile", nullptr, GetEngineProfileNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"setEngineProfile", nullptr, SetEngineProfileNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
     };

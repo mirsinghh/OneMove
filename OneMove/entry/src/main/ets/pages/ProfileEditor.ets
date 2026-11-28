@@ -1,7 +1,7 @@
 import { hasErrors, ProfileIssue, validateProfile } from '../engine/ProfileValidation';
 import { availableGestures, gestureDef, GestureDef } from '../models/GestureLibrary';
 import {
-  ActionBinding, Actions, LayoutSide, NavigationModes, SCHEMA_VERSION, UserProfile
+  ActionBinding, Actions, LayoutSide, NavigationModes, SCHEMA_VERSION, UserProfile, VoluntaryFilters
 } from '../models/Models';
 import { actionLabel, gestureLabel, Palette } from '../components/Labels';
 import { profileService } from '../services/ProfileService';
@@ -29,6 +29,7 @@ struct ProfileEditor {
   @State mode: string = NavigationModes.SCANNING;
   @State intervalMs: number = 2000;
   @State side: LayoutSide = 'center';
+  @State voluntary: string = VoluntaryFilters.NORMAL;
   @State bindings: ActionBinding[] = [];
   private profileId: string = '';
   private template: string = 'Custom profile';
@@ -58,6 +59,7 @@ struct ProfileEditor {
     this.mode = p.navigationMode;
     this.intervalMs = p.scanIntervalMs;
     this.side = p.layoutSide;
+    this.voluntary = p.voluntaryFilter ?? VoluntaryFilters.NORMAL;
     this.bindings = p.bindings;
   }
 
@@ -71,7 +73,8 @@ struct ProfileEditor {
       bindings: this.bindings,
       navigationMode: this.mode,
       scanIntervalMs: this.intervalMs,
-      layoutSide: this.side
+      layoutSide: this.side,
+      voluntaryFilter: this.voluntary
     };
   }
 
@@ -250,6 +253,25 @@ struct ProfileEditor {
           }, (s: LayoutSide) => s)
         }
         .width('100%')
+
+        this.sectionTitle('IGNORE NATURAL MOVEMENTS')
+        Flex({ wrap: FlexWrap.Wrap }) {
+          this.chip('Off', this.voluntary === VoluntaryFilters.OFF, () => {
+            this.voluntary = VoluntaryFilters.OFF;
+          })
+          this.chip('Normal', this.voluntary === VoluntaryFilters.NORMAL, () => {
+            this.voluntary = VoluntaryFilters.NORMAL;
+          })
+          this.chip('Strict', this.voluntary === VoluntaryFilters.STRICT, () => {
+            this.voluntary = VoluntaryFilters.STRICT;
+          })
+        }
+        .width('100%')
+        Text('Discards gestures that look like talking, chewing, yawning or looking around. Turn it off for ' +
+          'tremor or very weak movements, so a real command is never lost.')
+          .fontSize(12)
+          .fontColor(Palette.MUTED)
+          .width('100%')
 
         this.sectionTitle('GESTURES AND ACTIONS')
         ForEach(this.bindings, (b: ActionBinding) => {

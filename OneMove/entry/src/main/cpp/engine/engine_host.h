@@ -29,6 +29,8 @@ std::string EngineHostFinishCalibration(); // CalibrationProfile JSON, "" on err
 std::string EngineHostGetProfile();
 int32_t EngineHostSetProfile(const std::string &profileJson);
 void EngineHostReset(); // cancels any calibration session and clears tracker state
+int32_t EngineHostSetVoluntaryFilter(float minScore);
+int32_t EngineHostSetVoluntaryModel(const std::string &modelJson);
 
 void EngineHostRelease();
 

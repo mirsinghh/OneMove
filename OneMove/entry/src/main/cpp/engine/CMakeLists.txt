@@ -12,6 +12,7 @@ add_library(gesture_engine STATIC
     ${CPP_ROOT}/vision/live_engine.cpp
     ${CPP_ROOT}/gestures/face_features.cpp
     ${CPP_ROOT}/gestures/gesture_tracker.cpp
+    ${CPP_ROOT}/gestures/voluntary_model.cpp
     ${CPP_ROOT}/calibration/calibrator.cpp
     ${CPP_ROOT}/calibration/profile_json.cpp
     ${CPP_ROOT}/common/mini_json.cpp)

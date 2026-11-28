@@ -47,6 +47,7 @@ struct GestureEventNative {
     float confidence = 0;  // Puntuación 0..1 (no necesariamente probabilidad calibrada).
     int32_t durationMs = 0;
     int64_t timestampMs = 0;  // Mismo reloj que FrameView::timestampMs del frame que lo disparó.
+    float voluntary = 1.0f;   // 0..1: probabilidad estimada de que sea deliberado (ver gestures/voluntary_model.h).
 };
 
 enum class EngineState : int32_t { Idle = 0, Running = 1, TrackingLost = 2, Calibrating = 3, Error = 4 };
@@ -91,6 +92,10 @@ public:
     virtual std::string getCalibrationProfile() = 0;  // CalibrationProfile JSON.
     virtual int32_t setCalibrationProfile(const std::string& profileJson) = 0;
     virtual int32_t setGestureEnabled(const std::string& gesture, bool enabled) = 0;
+    // Descarta los eventos con voluntary < minScore (0 = no filtrar). El motor SIEMPRE calcula la puntuacion.
+    virtual int32_t setVoluntaryFilter(float minScore) = 0;
+    // Sustituye los pesos del clasificador voluntario/involuntario (JSON; ver voluntary_model.h).
+    virtual int32_t setVoluntaryModel(const std::string& modelJson) = 0;
     virtual void reset() = 0;
     virtual void release() = 0;
 };
