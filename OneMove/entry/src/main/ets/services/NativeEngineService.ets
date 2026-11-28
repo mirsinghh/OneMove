@@ -156,10 +156,12 @@ export class NativeEngineService {
   private onEvent(kind: number, payload: string): void {
     try {
       if (kind === 0) {
+        hilog.info(DOMAIN, TAG, 'gesture %{public}s', payload);
         gestureBus.publishGesture(JSON.parse(payload) as GestureEvent);
       } else if (kind === 1) {
         const status = JSON.parse(payload) as Record<string, Object>;
         const state = status['state'] as number;
+        hilog.info(DOMAIN, TAG, 'engine status %{public}s', payload);
         gestureBus.publishTracking(state === STATE_RUNNING || state === STATE_CALIBRATING);
       }
     } catch (e) {
