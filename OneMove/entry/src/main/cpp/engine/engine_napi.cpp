@@ -107,7 +107,7 @@ bool GetStringArray(napi_env env, napi_value arr, std::vector<std::string> &out)
         }
         std::string s(len, '\0');
         size_t written = 0;
-        if (napi_get_value_string_utf8(env, el, s.data(), len + 1, &written) != napi_ok) {
+        if (napi_get_value_string_utf8(env, el, &s[0], len + 1, &written) != napi_ok) {
             return false;
         }
         s.resize(written);
@@ -180,7 +180,7 @@ bool GetString(napi_env env, napi_value v, std::string &out)
     }
     out.assign(len, '\0');
     size_t written = 0;
-    if (napi_get_value_string_utf8(env, v, out.data(), len + 1, &written) != napi_ok) {
+    if (napi_get_value_string_utf8(env, v, &out[0], len + 1, &written) != napi_ok) {
         return false;
     }
     out.resize(written);
