@@ -4,6 +4,7 @@ import {
   ActionBinding, Actions, LayoutSide, NavigationModes, SCHEMA_VERSION, UserProfile, VoluntaryFilters
 } from '../models/Models';
 import { actionLabel, gestureLabel, Palette } from '../components/Labels';
+import { AppInputStyle } from '../components/Ui';
 import { profileService } from '../services/ProfileService';
 
 /** How the editor was opened: 'edit' a custom profile, 'copy' any profile, or 'new' blank one. */
@@ -215,6 +216,7 @@ struct ProfileEditor {
 
         this.sectionTitle('NAME')
         TextInput({ text: this.name, placeholder: 'Person or profile name' })
+          .attributeModifier(new AppInputStyle(Palette.SURFACE))
           .maxLength(30)
           .onChange((v: string) => {
             this.name = v;

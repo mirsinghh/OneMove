@@ -104,6 +104,58 @@ export const GESTURE_LIBRARY: GestureDef[] = [
     goodForSelect: true
   },
   {
+    id: Gestures.HEAD_UP_LEFT,
+    group: 'head',
+    label: 'Head up-left (diagonal)',
+    instruction: 'Tilt the head up and turn it to YOUR left at the same time, hold it for a moment, then come back.',
+    suitedFor: 'Good neck control in both directions; gives two more commands without extra muscles.',
+    engine: 'available', // fires only when BOTH axes pass the threshold
+    needsCalibration: true,
+    holdMs: 300,
+    cooldownMs: 800,
+    involuntaryRisk: 'medium',
+    goodForSelect: false
+  },
+  {
+    id: Gestures.HEAD_UP_RIGHT,
+    group: 'head',
+    label: 'Head up-right (diagonal)',
+    instruction: 'Tilt the head up and turn it to YOUR right at the same time, hold it for a moment, then come back.',
+    suitedFor: 'Good neck control in both directions; gives two more commands without extra muscles.',
+    engine: 'available',
+    needsCalibration: true,
+    holdMs: 300,
+    cooldownMs: 800,
+    involuntaryRisk: 'medium',
+    goodForSelect: false
+  },
+  {
+    id: Gestures.HEAD_DOWN_LEFT,
+    group: 'head',
+    label: 'Head down-left (diagonal)',
+    instruction: 'Tilt the head down and turn it to YOUR left at the same time, hold it for a moment, then come back.',
+    suitedFor: 'Good neck control in both directions; gives two more commands without extra muscles.',
+    engine: 'available',
+    needsCalibration: true,
+    holdMs: 300,
+    cooldownMs: 800,
+    involuntaryRisk: 'medium',
+    goodForSelect: false
+  },
+  {
+    id: Gestures.HEAD_DOWN_RIGHT,
+    group: 'head',
+    label: 'Head down-right (diagonal)',
+    instruction: 'Tilt the head down and turn it to YOUR right at the same time, hold it for a moment, then come back.',
+    suitedFor: 'Good neck control in both directions; gives two more commands without extra muscles.',
+    engine: 'available',
+    needsCalibration: true,
+    holdMs: 300,
+    cooldownMs: 800,
+    involuntaryRisk: 'medium',
+    goodForSelect: false
+  },
+  {
     id: Gestures.MOUTH_OPEN,
     group: 'mouth',
     label: 'Open mouth',

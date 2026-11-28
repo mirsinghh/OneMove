@@ -56,3 +56,13 @@ movimiento natural (hablar, masticar, bostezar, mirar alrededor, temblor). Es un
   alrededor) se ajustan los pesos fuera de línea y se cargan con `setVoluntaryModel(json)`
   (`{"schemaVersion":1,"weights":[w0,w1,w2,w3],"bias":b}`) sin cambiar la app.
 - Los eventos simulados (Mock Engine) no llevan `voluntary`.
+
+## Diagonales de la cabeza (2026-11-28)
+| Id | Etiqueta | Senal | Umbral por defecto | Calibracion |
+|---|---|---|---|---|
+| `HEAD_UP_LEFT` | Head up-left (diagonal) | min(giro izquierda, arriba) | 10 grados | necesaria |
+| `HEAD_UP_RIGHT` | Head up-right (diagonal) | min(giro derecha, arriba) | 10 grados | necesaria |
+| `HEAD_DOWN_LEFT` | Head down-left (diagonal) | min(giro izquierda, abajo) | 10 grados | necesaria |
+| `HEAD_DOWN_RIGHT` | Head down-right (diagonal) | min(giro derecha, abajo) | 10 grados | necesaria |
+
+Solo se activan si ambos ejes pasan el umbral; mientras una diagonal esta en curso, los gestos de eje que la componen no disparan aparte.

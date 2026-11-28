@@ -121,3 +121,10 @@ export const setEngineProfile: (profileJson: string) => number;
 // cpp/gestures/voluntary_model.h) and can be replaced with a JSON model trained on real data.
 export const setVoluntaryFilter: (minScore: number) => number;
 export const setVoluntaryModel: (modelJson: string) => number;
+
+/**
+ * Live snapshot of the engine as JSON for the Camera diagnostics screen: state, frame rate, face measurements,
+ * and per gesture the current signal, thresholds and state, plus the latest events (also the filtered ones).
+ * '{}' when the engine is not running. Contains no images.
+ */
+export const getEngineDiagnostics: () => string;

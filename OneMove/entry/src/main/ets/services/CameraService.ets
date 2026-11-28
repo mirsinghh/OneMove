@@ -7,6 +7,7 @@ import native from 'libentry.so';
 const DOMAIN = 0x4D41;
 const TAG = 'CameraService';
 const ANALYSIS_MIN_WIDTH = 640;
+const TARGET_FPS = 30;
 
 export interface Size {
   width: number;
@@ -114,12 +115,49 @@ export class CameraService {
       await this.session.commitConfig();
       await this.session.start();
       this.running = true;
+      this.lockFrameRate();
       hilog.info(DOMAIN, TAG, 'camera started');
     } catch (e) {
       const err = e as BusinessError;
       hilog.error(DOMAIN, TAG, 'start failed: %{public}d %{public}s', err.code, err.message);
       await this.stop();
       throw new Error(`Camera start failed (${err.code}): ${err.message}`);
+    }
+  }
+
+  /**
+   * Asks for a constant frame rate (as close to 30 fps as the camera supports). By default the camera may lower the
+   * rate to 15 fps in dim light to lengthen the exposure, which halves the engine's frame rate and slows every gesture.
+   * Best effort: an unsupported range or a conflict only logs a warning.
+   */
+  private lockFrameRate(): void {
+    const outputs: (camera.PreviewOutput | undefined)[] = [this.analysisOutput, this.previewOutput];
+    for (const out of outputs) {
+      if (out === undefined) {
+        continue;
+      }
+      try {
+        const ranges: camera.FrameRateRange[] = out.getSupportedFrameRates();
+        let best: camera.FrameRateRange | undefined = undefined;
+        for (const r of ranges) {
+          if (r.max > TARGET_FPS || r.max < 24) {
+            continue;
+          }
+          if (best === undefined || r.max > best.max || (r.max === best.max && r.min > best.min)) {
+            best = r;
+          }
+        }
+        hilog.info(DOMAIN, TAG, 'frame rates: %{public}s',
+          ranges.map((r: camera.FrameRateRange) => `${r.min}-${r.max}`).join(','));
+        if (best !== undefined) {
+          out.setFrameRate(best.min, best.max);
+          const active = out.getActiveFrameRate();
+          hilog.info(DOMAIN, TAG, 'frame rate set %{public}d-%{public}d, active %{public}d-%{public}d',
+            best.min, best.max, active.min, active.max);
+        }
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, 'frame rate not set: %{public}s', JSON.stringify(e));
+      }
     }
   }
 

@@ -81,6 +81,51 @@ void test_mirror_flag_swaps_left_right()
     CHECK(b.Count(Gesture::HeadRight) == 1 && b.Count(Gesture::HeadLeft) == 0);
 }
 
+// ---- Armado: un gesto solo puede empezar tras ver la senal en reposo ----
+void test_face_first_seen_mid_turn_does_not_fire_until_it_returns_to_rest()
+{
+    Sim s;
+    s.Hold(30, 0.02f, 0.30f, 2000);  // la cara aparece (o el programa arranca) con la cabeza ya girada
+    CHECK(s.events.empty());          // sin haber visto reposo no hubo ningun movimiento
+    s.Rest(600);
+    s.Hold(30, 0.02f, 0.30f, 1000);  // ahora si: reposo -> giro
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+}
+
+void test_face_regained_while_still_turned_does_not_fire()
+{
+    Sim s;
+    s.Rest(500);
+    s.Hold(30, 0.02f, 0.30f, 800);               // giro confirmado (1 evento)
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+    s.Hold(0, 0, 0, 1500, false);                // el rostro se pierde (de perfil) > gracia: se reinicia todo
+    CHECK(s.tracker.TrackingLost());
+    s.Hold(30, 0.02f, 0.30f, 2000);              // reaparece con la cabeza todavia girada
+    CHECK(s.Count(Gesture::HeadRight) == 1);      // no es un giro nuevo
+}
+
+void test_long_absence_requires_seeing_rest_again()
+{
+    Sim s;
+    s.Rest(500);                                  // en reposo y armado
+    s.Hold(0, 0, 0, 3000, false);                 // se va 3 s (> kRearmAfterLossMs)
+    s.Hold(30, 0.02f, 0.30f, 2000);               // vuelve con la cabeza girada: no es un giro
+    CHECK(s.events.empty());
+    s.Rest(600);
+    s.Hold(30, 0.02f, 0.30f, 800);
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+}
+
+void test_gesture_after_arming_still_fires_normally_and_repeats_after_rest()
+{
+    Sim s;
+    s.Rest(500);
+    s.Hold(30, 0.02f, 0.30f, 800);
+    s.Rest(1200);
+    s.Hold(30, 0.02f, 0.30f, 800);
+    CHECK(s.Count(Gesture::HeadRight) == 2);
+}
+
 void test_short_head_turn_below_hold_is_ignored()
 {
     Sim s;
@@ -295,10 +340,148 @@ void test_wink_event_after_enabling()
     CHECK(ec == 0);  // el ojo abierto impide que cuente como ojos cerrados
 }
 
+// ---- Gestos diagonales de la cabeza: min(componente horizontal, componente vertical) ----
+struct DiagSim {
+    GestureTracker tr;
+    std::vector<GestureEventOut> events;
+    int64_t t = 1000;
+    // yaw + = nariz a la derecha de la imagen (HEAD_RIGHT con espejo); pitch + = arriba.
+    void Frame(float yaw, float pitch)
+    {
+        FrameObservation o;
+        o.timestampMs = t;
+        o.tracking = true;
+        o.imageMirrored = true;
+        o.features.valid = true;
+        o.features.eyeDistance = 100;
+        o.features.yawDeg = yaw;
+        o.features.pitchDeg = pitch;
+        o.features.mar = 0.02f;
+        o.features.earA = o.features.earB = 0.30f;
+        tr.Update(o, &events);
+        t += 33;
+    }
+    void Hold(float yaw, float pitch, int ms)
+    {
+        for (int e = 0; e < ms; e += 33) Frame(yaw, pitch);
+    }
+    int Count(Gesture g) const
+    {
+        int n = 0;
+        for (const auto &e : events) n += (e.gesture == g);
+        return n;
+    }
+    int Total() const { return static_cast<int>(events.size()); }
+};
+
+void test_diagonal_signals_are_the_min_of_both_components()
+{
+    FaceFeatures f;
+    f.valid = true;
+    f.yawDeg = 20.0f;   // con espejo: derecha
+    f.pitchDeg = 14.0f; // arriba
+    float out[kGestureCount];
+    ComputeSignals(f, true, out);
+    CHECK_NEAR(out[static_cast<int>(Gesture::HeadUpRight)], 14.0, 1e-4);
+    CHECK_NEAR(out[static_cast<int>(Gesture::HeadUpLeft)], -20.0, 1e-4);   // izquierda = -yaw
+    CHECK_NEAR(out[static_cast<int>(Gesture::HeadDownRight)], -14.0, 1e-4);
+    CHECK_NEAR(out[static_cast<int>(Gesture::HeadDownLeft)], -20.0, 1e-4);
+    f.pitchDeg = 30.0f;
+    ComputeSignals(f, true, out);
+    CHECK_NEAR(out[static_cast<int>(Gesture::HeadUpRight)], 20.0, 1e-4);   // limita el componente menor
+}
+
+void test_diagonal_gestures_start_disabled_need_calibration_and_roundtrip_names()
+{
+    for (Gesture g : {Gesture::HeadUpLeft, Gesture::HeadUpRight, Gesture::HeadDownLeft, Gesture::HeadDownRight}) {
+        CHECK(GestureNeedsCalibration(g));
+        CHECK(!DefaultParams(g).enabled);
+        CHECK(!GestureActivatesBelow(g));
+        Gesture back;
+        CHECK(GestureFromName(GestureName(g), &back) && back == g);
+    }
+    CHECK(kGestureCount == 15);
+}
+
+void test_diagonal_up_right_fires_once_and_the_axis_gestures_stay_silent()
+{
+    DiagSim s;
+    s.tr.SetEnabled(Gesture::HeadRight, true);
+    s.tr.SetEnabled(Gesture::HeadUp, true);
+    s.tr.SetEnabled(Gesture::HeadUpRight, true);
+    s.Hold(0, 0, 600);
+    s.Hold(22, 18, 1200);  // diagonal arriba-derecha, mantenida
+    s.Hold(0, 0, 600);
+    CHECK(s.Count(Gesture::HeadUpRight) == 1);
+    CHECK(s.Count(Gesture::HeadRight) == 0);  // el componente no dispara aparte
+    CHECK(s.Count(Gesture::HeadUp) == 0);
+    CHECK(s.Total() == 1);
+}
+
+void test_pure_horizontal_turn_does_not_fire_the_diagonal()
+{
+    DiagSim s;
+    s.tr.SetEnabled(Gesture::HeadUpRight, true);
+    s.Hold(0, 0, 600);
+    s.Hold(30, 0, 1200);  // giro puro a la derecha
+    s.Hold(0, 0, 600);
+    CHECK(s.Count(Gesture::HeadUpRight) == 0);
+    CHECK(s.Count(Gesture::HeadRight) == 1);  // el gesto de eje si
+}
+
+void test_aborted_diagonal_lets_the_axis_gesture_through()
+{
+    DiagSim s;
+    s.tr.SetEnabled(Gesture::HeadUpRight, true);
+    s.Hold(0, 0, 600);
+    s.Hold(25, 12, 150);   // empieza diagonal (ambos > 10 grados)...
+    s.Hold(25, 0, 1000);   // ...pero el componente vertical vuelve a 0: queda un giro lateral puro
+    s.Hold(0, 0, 600);
+    CHECK(s.Count(Gesture::HeadUpRight) == 0);
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+}
+
+void test_each_diagonal_maps_to_its_own_quadrant()
+{
+    struct Case {
+        float yaw, pitch;
+        Gesture expect;
+    };
+    const Case cases[] = {
+        {22, 18, Gesture::HeadUpRight}, {-22, 18, Gesture::HeadUpLeft},
+        {22, -18, Gesture::HeadDownRight}, {-22, -18, Gesture::HeadDownLeft},
+    };
+    for (const Case &c : cases) {
+        DiagSim s;
+        for (Gesture g : {Gesture::HeadUpLeft, Gesture::HeadUpRight, Gesture::HeadDownLeft, Gesture::HeadDownRight}) {
+            s.tr.SetEnabled(g, true);
+        }
+        s.Hold(0, 0, 600);
+        s.Hold(c.yaw, c.pitch, 1200);
+        s.Hold(0, 0, 600);
+        CHECK(s.Count(c.expect) == 1);
+        int diagonals = 0;
+        for (Gesture g : {Gesture::HeadUpLeft, Gesture::HeadUpRight, Gesture::HeadDownLeft, Gesture::HeadDownRight}) {
+            diagonals += s.Count(g);
+        }
+        CHECK(diagonals == 1);  // y ninguna otra diagonal
+    }
+}
+
 int main()
 {
+    RUN(test_diagonal_signals_are_the_min_of_both_components);
+    RUN(test_diagonal_gestures_start_disabled_need_calibration_and_roundtrip_names);
+    RUN(test_diagonal_up_right_fires_once_and_the_axis_gestures_stay_silent);
+    RUN(test_pure_horizontal_turn_does_not_fire_the_diagonal);
+    RUN(test_aborted_diagonal_lets_the_axis_gesture_through);
+    RUN(test_each_diagonal_maps_to_its_own_quadrant);
     RUN(test_head_right_held_emits_one_event);
     RUN(test_mirror_flag_swaps_left_right);
+    RUN(test_face_first_seen_mid_turn_does_not_fire_until_it_returns_to_rest);
+    RUN(test_face_regained_while_still_turned_does_not_fire);
+    RUN(test_long_absence_requires_seeing_rest_again);
+    RUN(test_gesture_after_arming_still_fires_normally_and_repeats_after_rest);
     RUN(test_short_head_turn_below_hold_is_ignored);
     RUN(test_natural_blink_does_not_trigger_eyes_closed);
     RUN(test_sustained_eye_closure_triggers_once);

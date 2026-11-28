@@ -27,6 +27,9 @@ class Calibrator {
 public:
     static constexpr int kWindowMs = 1500;
     static constexpr int kMinFrames = 5;  // fotogramas validos minimos para aceptar una captura
+    // El pico de una repeticion es el mejor valor que se MANTIENE esta duracion, no uno instantaneo: en uso el gesto debe
+    // sostenerse holdMs, y un espasmo o parpadeo suelto no debe inflar el umbral. Menor que los suelos de holdMs (250 ms).
+    static constexpr int kSustainMs = 200;
 
     // Alimentar con las senales CRUDAS (ComputeSignals) de cada fotograma.
     void Observe(int64_t timestampMs, bool tracking, const float signals[kGestureCount]);
@@ -60,7 +63,12 @@ private:
     int restCaptures_ = 0;
     float restMean_[kGestureCount] = {};
     float restStd_[kGestureCount] = {};
-    std::vector<float> peaks_[kGestureCount];
+    // Una repeticion capturada: el mejor valor que la persona MANTUVO (kSustainMs) y cuanto tiempo mantuvo el gesto.
+    struct Rep {
+        float peak = 0;
+        int holdMs = 0;
+    };
+    std::vector<Rep> reps_[kGestureCount];
 };
 
 }  // namespace motionaccess

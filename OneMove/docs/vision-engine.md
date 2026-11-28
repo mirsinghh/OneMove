@@ -195,3 +195,84 @@ C++ puro, probado en el PC (Docker, g++ 11, ASan/UBSan, `tests/run_tests.ps1`): 
   un gesto que no se separa del reposo se desactiva. Perfil JSON v1 del contrato. Unidades documentadas en `gesture_tracker.h`.
 - `engine/gesture_engine.cpp` implementa `IGestureEngine` (`engine_api.h`, copiado del contrato del grupo 2). Compila con el clang
   del SDK; NO probado aun en el dispositivo ni integrado con el puente N-API del grupo 2.
+
+## Fiabilidad del reconocimiento y falsos positivos (2026-11-28, pruebas en el Pura 70)
+
+Medido en el telefono con una persona delante (CPU 2 hilos, camara frontal 640x360, build debug con -O2). Las metricas salen
+del log `stats:` del motor (cada ~2 s).
+
+**Verificado en el telefono**
+- FPS del motor: 29,6-30,5 de forma continua, tambien moviendose. Es el tope de la camara; el motor tarda ~22 ms por
+  fotograma con cara (15 ms sin cara), asi que hay margen y no es el cuello de botella.
+- Reposo: cara en el 100 % de los fotogramas, presencia 99-100 %, sin perdidas de seguimiento.
+- La camara frontal da `rotationDeg = 270` y con esa rotacion la cara sale derecha (inclinacion de la linea de ojos 1-13 grados).
+- API de frame rate de la camara: solo ofrece el rango 12-30 fps (no hay 30-30), asi que no se puede forzar 30 fijos en poca luz.
+  `lockFrameRate()` lo intenta igualmente y deja el rango soportado en el log.
+
+**Bug encontrado y corregido: orientacion**
+El motor probaba rotaciones (0/90/180/270) cuando no habia cara y se quedaba con la primera donde "aparecia una cara". Como el
+modelo de landmarks alinea la cara por la rotacion de su region, da landmarks aunque la imagen llegue de lado o boca abajo, y el
+detector (BlazeFace) tambien acierta a veces. Resultado: se fijaba en 0 o 180 grados (cara de lado/boca abajo), el detector perdia
+recall y al girar la cabeza no reenganchaba (ventanas de 2 s con cara en 0-30 %). Ahora la rotacion solo se fija si la cara sale
+derecha (|roll| < 35 grados); sin cara se espera en la rotacion que indica la camara y se sondean las otras brevemente.
+**NO verificado todavia con la build final**: la prueba de giros con la orientacion corregida (el usuario no pudo repetirla).
+
+**Presencia con histeresis**: aceptar una cara nueva exige presencia >= 0,5; mantener una ya seguida basta >= 0,35; el detector
+propone regiones desde 0,35 (el modelo de landmarks es quien confirma). Sin datos todavia de si 0,35 es el mejor valor.
+
+**Clasificador voluntario/involuntario: el defecto medido**
+En el telefono, de ~14 gestos deliberados, 12 salieron descartados (puntuacion 1-34 %), casi siempre con rasgos
+`[excess 100, inestabilidad 100, onsets 0-25, otroMovimiento 100]`. Causas, reproducidas con una simulacion realista
+(`tests/gestures/test_voluntary.cpp`, giro con rampa suave + ruido de landmarks + acoplamiento al girar):
+- `instability` medía la desviacion tipica de la senal en la ventana, que incluye la propia subida del giro: cualquier giro
+  claro parecia inestable. Ahora mide el ruido alrededor de la tendencia lineal (residuos de un ajuste por minimos cuadrados).
+- `otherMotion` sumaba la variacion total por segundo de todas las demas senales; el ruido de EAR/MAR (y su acoplamiento al girar
+  la cabeza) la saturaba. Ahora usa el rango (max-min) / amplitud con una zona muerta del 35 %, e ignora las senales acopladas por
+  familia (cabeza, ojos, boca; la mirada tambien con la cabeza).
+- `recentOnsets` cuenta los inicios del gesto contrario (mirar a un lado y a otro) con la mitad de peso.
+- Peso de `otherMotion` -3 -> -4 para que el habla con movimiento de cabeza siga filtrada.
+Resultado en simulacion: giro de 35 grados con ruido, 26 % -> 90 %; giro con parpadeo, giro corto y lento, y cierre de ojos
+deliberado pasan el filtro por defecto; el habla sigue filtrada. **La simulacion no demuestra nada sobre personas reales**: falta
+repetir la prueba en el telefono y, mejor, recoger datos etiquetados para ajustar los pesos.
+
+**Limite honesto**: izquierda/derecha repetidos cada 1-2 s son indistinguibles de un paciente que navega la cuadricula con
+intencion; el filtro solo baja su puntuacion (por la repeticion), no los descarta.
+
+**Armado de gestos (nuevo en el tracker)**: un gesto solo puede empezar tras ver su senal en reposo. Evita eventos fantasma si la
+cara aparece con la cabeza ya girada o se recupera tras perderse. Se conserva el armado si el gesto estaba en reposo o a medias
+cuando se perdio la cara (para no tragarse un giro deliberado que pierde el rostro de perfil), se pierde si ya habia disparado y
+se exige un nuevo reposo tras mas de 2 s sin rostro.
+
+Pruebas en PC (`tests/run_tests.ps1`, Docker, ASan/UBSan): 225 + 13 464 + 73 + 78 + 57 comprobaciones, 0 fallos.
+
+## Calibracion mejorada, diagonales y diagnostico (2026-11-28)
+
+**Calibracion** (`calibration/calibrator.*`, probado en PC con senales sinteticas; NO probado todavia con una persona):
+- El pico de cada repeticion es el mejor valor que se MANTIENE 200 ms (ventana deslizante), no uno instantaneo: en uso el gesto debe
+  sostenerse `holdMs`, y un espasmo o parpadeo suelto no debe inflar el umbral.
+- `holdMs` personal: se baja (nunca se sube) si la persona solo mantiene el gesto un rato corto; suelos por gesto (ojos cerrados 500 ms,
+  guinos 400, mirada 300, resto 250) para que un parpadeo natural no se lea como orden.
+- Repetibilidad: la amplitud no puede pasar de 1,3x la repeticion mas debil; si la persona es muy irregular el gesto se desactiva
+  en vez de dejar un umbral que fallara en uso.
+- Umbral de activacion >= 4 sigmas del ruido en reposo (hasta el 80 % de la amplitud) y liberacion >= 2 sigmas.
+- Pendiente: captura automatica (hoy el cuidador pulsa "Capture"), avisos de gestos dificiles de distinguir entre si, y mostrar
+  la senal en vivo durante la calibracion. Los dos ultimos necesitan ampliar el puente N-API.
+
+**Gestos diagonales** (`HEAD_UP_LEFT/UP_RIGHT/DOWN_LEFT/DOWN_RIGHT`): senal = min(componente horizontal, vertical) en grados, umbral
+10 grados, desactivados hasta calibrar (el reposo de la inclinacion depende de la persona). Si una diagonal esta pendiente o confirmada,
+los gestos de eje que la componen esperan o se consumen en silencio (un movimiento = un evento). 6 pruebas nuevas, y una mutacion del
+arbitraje hace fallar la prueba correspondiente. NO probado con una persona: la inclinacion (pitch) sale de la profundidad z de la
+frente y la barbilla y es una estimacion aproximada.
+
+**Camera diagnostics** (`pages/CameraTest.ets`, en ingles): motor (estado, FPS, ms por fotograma, % con cara, rotacion), medidas de la cara
+(giro, inclinacion, EAR, MAR, mirada), TODOS los gestos disponibles con su senal, umbral y estado, y los ultimos eventos (tambien los
+filtrados). Datos por `getEngineDiagnostics()` (JSON, sin imagenes). Interruptor "Test all gestures": activa todos los gestos y desactiva el
+filtro voluntario mientras la pantalla esta abierta. Verificado en el telefono SIN cara (los 15 gestos se listan, se actualiza a 30 fps,
+"Paused" sin cara). NO verificado con una cara delante.
+- Nota ArkUI V1: un `@Builder` solo se refresca si recibe UN objeto literal; con parametros posicionales la pantalla se quedaba congelada
+  en los primeros valores (hallado y corregido aqui).
+
+**Diseno**: `components/Ui.ets` (`SectionLabel`, `AppButton`, `AppInputStyle`) y las pantallas tecnicas (Vision self-test, Live face test,
+Camera diagnostics) con el mismo estilo que el resto (fondo calido, tarjetas blancas, botones de 18 px) y en ingles. Los 3 campos de texto
+usan `AppInputStyle` (el de nombre de perfil verificado en el telefono; el de CareLink no, porque abrir esa pantalla cambia el rol guardado).
+Pendiente: sustituir los botones y titulos duplicados de Calibration, Caregiver y ProfileEditor por los componentes compartidos.

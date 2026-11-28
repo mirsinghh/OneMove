@@ -6,6 +6,7 @@ import { careLinkServer } from '../services/CareLinkServer';
 import { profileService } from '../services/ProfileService';
 import { Palette, toneColor, toneInk } from '../components/Labels';
 import { iconFor } from '../components/Icons';
+import { AppInputStyle } from '../components/Ui';
 
 class Overall {
   title: string = '';
@@ -320,17 +321,17 @@ struct CaregiverMonitor {
         .fontSize(13)
         .fontColor(Palette.MUTED)
       TextInput({ placeholder: `IP address, e.g. 192.168.1.20 (port ${CARELINK_PORT})`, text: this.hostInput })
+        .attributeModifier(new AppInputStyle(Palette.BG))
         .onChange((v: string) => {
           this.hostInput = v;
         })
-        .height(48)
       TextInput({ placeholder: '4-digit pairing code', text: this.codeInput })
+        .attributeModifier(new AppInputStyle(Palette.BG))
         .type(InputType.Number)
         .maxLength(4)
         .onChange((v: string) => {
           this.codeInput = v;
         })
-        .height(48)
       Text('Connect')
         .fontSize(17)
         .fontWeight(FontWeight.Bold)

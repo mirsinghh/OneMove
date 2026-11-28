@@ -148,6 +148,132 @@ void test_capture_without_face_reports_tracking_not_ok()
     CHECK(r.samplesCollected == 0);
 }
 
+// ---- Calibracion mejorada: pico sostenido, holdMs personal, repetibilidad y margen sobre el ruido ----
+// Alimenta `ms` ms a ~30 fps; la senal `idx` vale f(ms desde el inicio del tramo) y el resto, `base`.
+template <class F>
+void FeedFn(Calibrator *c, int64_t *t, int ms, int idx, const float base[kGestureCount], F f)
+{
+    for (int e = 0; e < ms; e += 33) {
+        float s[kGestureCount];
+        for (int k = 0; k < kGestureCount; ++k) s[k] = base[k];
+        s[idx] = f(e);
+        c->Observe(*t, true, s);
+        *t += 33;
+    }
+}
+
+struct CalSetup {
+    Calibrator c;
+    GestureParams cur[kGestureCount], out[kGestureCount];
+    int64_t t = 0;
+    float rest[kGestureCount] = {0, 0, 0.02f, 0.30f};
+    CalSetup(float restNoise = 0.0f)
+    {
+        for (int i = 0; i < kGestureCount; ++i) cur[i] = DefaultParams(static_cast<Gesture>(i));
+        c.Start("REST");
+        Feed(&c, &t, 60, rest, restNoise);
+        c.Capture();
+    }
+};
+
+void test_sustained_peak_ignores_a_short_spike()
+{
+    CalSetup s;
+    s.c.Start("HEAD_RIGHT");
+    for (int rep = 0; rep < 3; ++rep) {
+        // 10 grados mantenidos y un espasmo de ~100 ms a 40 grados: el umbral no debe salir de 40.
+        FeedFn(&s.c, &s.t, 1500, H_R, s.rest, [](int e) { return (e >= 600 && e < 700) ? 40.0f : 10.0f; });
+        s.c.Capture();
+    }
+    s.c.Finish(s.cur, s.out);
+    CHECK(s.out[H_R].enabled);
+    CHECK(s.out[H_R].activationThreshold < 10.0f);  // alcanzable de forma sostenida
+    CHECK(s.out[H_R].activationThreshold > 3.0f);
+}
+
+void test_hold_time_is_reduced_for_a_person_who_can_only_hold_briefly()
+{
+    CalSetup s;
+    s.c.Start("HEAD_RIGHT");
+    for (int rep = 0; rep < 3; ++rep) {
+        FeedFn(&s.c, &s.t, 1500, H_R, s.rest, [](int e) { return (e >= 600 && e < 870) ? 12.0f : 0.0f; });  // ~0,3 s
+        s.c.Capture();
+    }
+    s.c.Finish(s.cur, s.out);
+    CHECK(s.out[H_R].enabled);
+    CHECK(s.out[H_R].holdMs < s.cur[H_R].holdMs);   // mas corto que la plantilla (300)
+    CHECK(s.out[H_R].holdMs >= 250);                 // pero nunca por debajo del suelo
+}
+
+void test_hold_time_is_never_raised_above_the_template()
+{
+    CalSetup s;
+    s.c.Start("HEAD_RIGHT");
+    for (int rep = 0; rep < 3; ++rep) {
+        FeedFn(&s.c, &s.t, 1500, H_R, s.rest, [](int e) { return (e >= 200 && e < 1300) ? 12.0f : 0.0f; });  // 1,1 s
+        s.c.Capture();
+    }
+    s.c.Finish(s.cur, s.out);
+    CHECK(s.out[H_R].enabled);
+    CHECK(s.out[H_R].holdMs == s.cur[H_R].holdMs);
+}
+
+void test_eyes_closed_hold_keeps_a_floor_above_a_blink()
+{
+    CalSetup s;
+    s.c.Start("EYES_CLOSED");
+    for (int rep = 0; rep < 3; ++rep) {
+        FeedFn(&s.c, &s.t, 1500, EYES, s.rest, [](int e) { return (e >= 300 && e < 1000) ? 0.08f : 0.30f; });  // 0,7 s
+        s.c.Capture();
+    }
+    s.c.Finish(s.cur, s.out);
+    CHECK(s.out[EYES].enabled);
+    CHECK(s.out[EYES].holdMs >= 500);  // un parpadeo natural dura ~100-400 ms
+}
+
+void test_inconsistent_repetitions_disable_the_gesture()
+{
+    CalSetup s;
+    s.c.Start("HEAD_RIGHT");
+    const float amps[3] = {12.0f, 12.0f, 2.0f};  // la tercera apenas se mueve: la persona no lo repite de forma fiable
+    for (int rep = 0; rep < 3; ++rep) {
+        const float a = amps[rep];
+        FeedFn(&s.c, &s.t, 1500, H_R, s.rest, [a](int e) { return (e >= 300 && e < 1300) ? a : 0.0f; });
+        s.c.Capture();
+    }
+    s.c.Finish(s.cur, s.out);
+    CHECK(!s.out[H_R].enabled);
+}
+
+void test_slightly_varying_repetitions_still_calibrate_below_the_weakest()
+{
+    CalSetup s;
+    s.c.Start("HEAD_RIGHT");
+    const float amps[3] = {12.0f, 11.0f, 10.0f};
+    for (int rep = 0; rep < 3; ++rep) {
+        const float a = amps[rep];
+        FeedFn(&s.c, &s.t, 1500, H_R, s.rest, [a](int e) { return (e >= 300 && e < 1300) ? a : 0.0f; });
+        s.c.Capture();
+    }
+    s.c.Finish(s.cur, s.out);
+    CHECK(s.out[H_R].enabled);
+    CHECK(s.out[H_R].activationThreshold < 10.0f);  // la repeticion mas debil (10) tambien lo activa
+}
+
+void test_activation_keeps_a_margin_over_the_noise_at_rest()
+{
+    CalSetup s(3.5f);  // reposo ruidoso (landmarks inestables, temblor)
+    s.c.Start("HEAD_RIGHT");
+    for (int rep = 0; rep < 3; ++rep) {
+        FeedFn(&s.c, &s.t, 1500, H_R, s.rest, [](int e) { return (e >= 300 && e < 1300) ? 12.0f : 0.0f; });
+        s.c.Capture();
+    }
+    s.c.Finish(s.cur, s.out);
+    CHECK(s.out[H_R].enabled);
+    // Con ese ruido la desviacion tipica en reposo es ~2,2 grados: el umbral debe quedar ~4 sigmas por encima del reposo.
+    CHECK(s.out[H_R].activationThreshold - s.out[H_R].baseline >= 3.9f * 2.2f);
+}
+
 void test_unknown_gesture_start_fails()
 {
     Calibrator c;
@@ -240,6 +366,13 @@ int main()
     RUN(test_rest_only_shifts_head_baseline);
     RUN(test_capture_with_too_few_valid_frames_is_rejected);
     RUN(test_capture_without_face_reports_tracking_not_ok);
+    RUN(test_sustained_peak_ignores_a_short_spike);
+    RUN(test_hold_time_is_reduced_for_a_person_who_can_only_hold_briefly);
+    RUN(test_hold_time_is_never_raised_above_the_template);
+    RUN(test_eyes_closed_hold_keeps_a_floor_above_a_blink);
+    RUN(test_inconsistent_repetitions_disable_the_gesture);
+    RUN(test_slightly_varying_repetitions_still_calibrate_below_the_weakest);
+    RUN(test_activation_keeps_a_margin_over_the_noise_at_rest);
     RUN(test_unknown_gesture_start_fails);
     RUN(test_profile_json_roundtrip);
     RUN(test_profile_json_contract_example_and_unknown_gesture);

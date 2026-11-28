@@ -96,6 +96,10 @@ public:
     virtual int32_t setVoluntaryFilter(float minScore) = 0;
     // Sustituye los pesos del clasificador voluntario/involuntario (JSON; ver voluntary_model.h).
     virtual int32_t setVoluntaryModel(const std::string& modelJson) = 0;
+    // Instantanea de depuracion en JSON (estado, FPS, medidas de la cara, senal/umbrales/estado de cada gesto y los
+    // ultimos eventos, tambien los filtrados). Opcional y solo para la pantalla de diagnostico: un motor que no la
+    // implemente devuelve "{}". No contiene imagenes.
+    virtual std::string diagnosticsJson() { return "{}"; }
     virtual void reset() = 0;
     virtual void release() = 0;
 };

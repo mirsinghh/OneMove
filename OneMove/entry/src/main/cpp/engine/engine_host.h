@@ -31,6 +31,7 @@ int32_t EngineHostSetProfile(const std::string &profileJson);
 void EngineHostReset(); // cancels any calibration session and clears tracker state
 int32_t EngineHostSetVoluntaryFilter(float minScore);
 int32_t EngineHostSetVoluntaryModel(const std::string &modelJson);
+std::string EngineHostDiagnostics(); // live engine snapshot as JSON ("{}" when no engine is running)
 
 void EngineHostRelease();
 

@@ -15,6 +15,10 @@ export class Gestures {
   static readonly GAZE_LEFT: string = 'GAZE_LEFT';
   static readonly GAZE_RIGHT: string = 'GAZE_RIGHT';
   static readonly GAZE_UP: string = 'GAZE_UP';
+  static readonly HEAD_UP_LEFT: string = 'HEAD_UP_LEFT';
+  static readonly HEAD_UP_RIGHT: string = 'HEAD_UP_RIGHT';
+  static readonly HEAD_DOWN_LEFT: string = 'HEAD_DOWN_LEFT';
+  static readonly HEAD_DOWN_RIGHT: string = 'HEAD_DOWN_RIGHT';
 }
 
 export class Actions {
