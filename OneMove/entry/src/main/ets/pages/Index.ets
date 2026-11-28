@@ -371,33 +371,26 @@ struct Index {
     .border({ width: 1, color: Palette.BORDER })
   }
 
-  // Tile colours. Focused tile is inverted (dark), so it reads from across the room;
-  // urgent tiles keep a light red surface so they are found first.
+  // Tile colours stay light; focus is shown by the ring, scale, shadow and progress line.
+  // Urgent tiles keep a light red surface so they are found first.
   private tileBg(msg: CareMessage, index: number): string {
-    if (this.focus === index) {
-      return Palette.INK;
+    if (this.focus === index && !msg.urgent) {
+      return '#F3F6FB'; // faint cool tint lifts the focused tile without inverting it
     }
     return msg.urgent ? Palette.RED_LIGHT : Palette.SURFACE;
   }
 
   private tileInk(index: number): string {
-    return this.focus === index ? '#FFFFFF' : Palette.TEXT;
+    return Palette.TEXT;
   }
 
   private tileIcon(msg: CareMessage, index: number): string {
-    if (this.focus === index) {
-      return '#FFFFFF';
-    }
     return msg.urgent ? Palette.RED : Palette.TEXT;
   }
 
   private tileLabel(msg: CareMessage, index: number): string {
-    if (this.focus === index) {
-      return msg.urgent ? '#FCA5A5' : '#D1D5DB';
-    }
     return toneAccent(msg.tone);
   }
-
   @Builder
   messageTile(msg: CareMessage, index: number) {
     Stack({ alignContent: Alignment.Bottom }) {
@@ -444,7 +437,7 @@ struct Index {
       if (this.focus === index) {
         if (this.scanRunning()) {
           Column() {
-            ProgressLine({ durationMs: this.profile.scanIntervalMs, tint: '#FFFFFF', track: '#33FFFFFF' })
+            ProgressLine({ durationMs: this.profile.scanIntervalMs, tint: Palette.FOCUS, track: '#1A000000' })
           }
           .width('100%')
           .height(4)
@@ -452,7 +445,7 @@ struct Index {
           Row()
             .width('100%')
             .height(4)
-            .backgroundColor('#FFFFFF')
+            .backgroundColor(Palette.FOCUS)
         }
       }
     }
@@ -460,13 +453,13 @@ struct Index {
     .height('100%')
     .backgroundColor(this.tileBg(msg, index))
     .borderRadius(12)
-    // Focus: inverted tile + white inner ring + dark outer ring + scale + progress line (not colour-only).
+    // Focus: light tint + white inner ring + dark outer ring + scale + progress line (not colour-only).
     .border({
       width: this.focus === index ? 2 : 1,
       color: this.focus === index ? '#FFFFFF' : (msg.urgent ? '#FECACA' : Palette.BORDER)
     })
-    .outline({ width: this.focus === index ? 2.5 : 0, color: Palette.FOCUS, radius: 14 })
-    .scale({ x: this.focus === index ? 1.04 : 1, y: this.focus === index ? 1.04 : 1 })
+    .outline({ width: this.focus === index ? 3 : 0, color: Palette.FOCUS, radius: 15 })
+    .scale({ x: this.focus === index ? 1.06 : 1, y: this.focus === index ? 1.06 : 1 })
     .zIndex(this.focus === index ? 1 : 0)
     .shadow(this.focus === index ? { radius: 16, color: '#29000000', offsetY: 6 } :
       { radius: 0, color: Color.Transparent })
