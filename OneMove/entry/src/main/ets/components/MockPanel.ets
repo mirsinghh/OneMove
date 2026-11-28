@@ -26,7 +26,7 @@ export struct MockPanel {
 
   build() {
     Column({ space: 4 }) {
-      Text('SIMULACIÓN · no es la cámara')
+      Text('SIMULATION · not the camera')
         .fontSize(11)
         .fontWeight(FontWeight.Bold)
         .letterSpacing(1)
@@ -35,7 +35,7 @@ export struct MockPanel {
         ForEach(this.gestures, (g: string) => {
           this.chip(gestureLabel(g), true, () => mockEngine.emit(g))
         }, (g: string) => g)
-        this.chip(this.tracking ? 'Simular: no te veo' : 'Simular: te veo', false, () => {
+        this.chip(this.tracking ? 'Simulate: face lost' : 'Simulate: face found', false, () => {
           this.tracking = !this.tracking;
           mockEngine.setTracking(this.tracking);
         })

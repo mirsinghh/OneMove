@@ -36,7 +36,7 @@ struct Caregiver {
               .width(14)
               .height(14)
               .fillColor('#FFFFFF')
-            Text('Activo')
+            Text('Active')
               .fontSize(13)
               .fontWeight(FontWeight.Bold)
               .fontColor('#FFFFFF')
@@ -50,7 +50,7 @@ struct Caregiver {
       Text(p.template)
         .fontSize(14)
         .fontColor(Palette.MUTED)
-      Text(`${modeLabel(p.navigationMode)} · intervalo ${p.scanIntervalMs / 1000} s`)
+      Text(`${modeLabel(p.navigationMode)} · interval ${p.scanIntervalMs / 1000} s`)
         .fontSize(13)
         .fontColor(Palette.MUTED)
       Column({ space: 4 }) {
@@ -117,24 +117,24 @@ struct Caregiver {
   build() {
     Scroll() {
       Column({ space: 12 }) {
-        Text('Modo cuidador')
+        Text('Caregiver mode')
           .fontSize(30)
           .fontWeight(FontWeight.Bold)
           .fontColor(Palette.TEXT)
 
-        this.sectionTitle('PERFILES · TOCA UNO PARA ACTIVARLO')
+        this.sectionTitle('PROFILES · TAP ONE TO ACTIVATE')
         ForEach(this.profiles, (p: UserProfile) => {
           this.profileCard(p)
         }, (p: UserProfile) => p.id)
 
-        this.sectionTitle('AJUSTES')
+        this.sectionTitle('SETTINGS')
         Row() {
           Column({ space: 2 }) {
-            Text('Panel de simulación')
+            Text('Simulation panel')
               .fontSize(16)
               .fontWeight(FontWeight.Medium)
               .fontColor(Palette.TEXT)
-            Text('Botones del Mock Engine para probar sin cámara')
+            Text('Mock Engine buttons to test without a camera')
               .fontSize(13)
               .fontColor(Palette.MUTED)
           }
@@ -152,17 +152,17 @@ struct Caregiver {
         .backgroundColor(Palette.SURFACE)
         .borderRadius(20)
 
-        this.sectionTitle('DIAGNÓSTICO')
-        this.secondaryButton('Diagnóstico de cámara',
+        this.sectionTitle('DIAGNOSTICS')
+        this.secondaryButton('Camera diagnostics',
           () => this.getUIContext().getRouter().pushUrl({ url: 'pages/CameraTest' }))
-        this.secondaryButton('Autotest de visión (grupo 1)',
+        this.secondaryButton('Vision self-test (group 1)',
           () => this.getUIContext().getRouter().pushUrl({ url: 'pages/VisionSelfTest' }))
 
         Blank().height(8)
-        this.actionButton('Volver al modo usuario', Palette.BLUE, () => this.getUIContext().getRouter().back())
+        this.actionButton('Back to user mode', Palette.BLUE, () => this.getUIContext().getRouter().back())
 
-        Text('OneMove no es un dispositivo médico ni sustituye al 112. ' +
-          'Las imágenes de la cámara se procesan en el dispositivo y no se guardan.')
+        Text('OneMove is not a medical device and does not replace emergency services. ' +
+          'Camera images are processed on the device and never stored.')
           .fontSize(12)
           .fontColor(Palette.MUTED)
           .margin({ top: 4 })

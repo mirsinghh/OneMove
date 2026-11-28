@@ -14,7 +14,7 @@ const VIBRATE_EVERY_MS: number = 2500;
 /**
  * Active alert on the patient's device: full screen, large message, time and vibration.
  * The patient can cancel with their SELECT gesture during the first seconds (false alarm);
- * the caregiver closes it with the "Atendido" button.
+ * the caregiver closes it with the "Attended" button.
  */
 @Entry
 @Component
@@ -96,7 +96,7 @@ struct Alert {
 
   build() {
     Column({ space: 18 }) {
-      Text(this.msg.urgent ? 'AVISO URGENTE' : 'AVISO')
+      Text(this.msg.urgent ? 'URGENT ALERT' : 'ALERT')
         .fontSize(13)
         .fontWeight(FontWeight.Bold)
         .letterSpacing(2)
@@ -131,7 +131,7 @@ struct Alert {
       Blank()
 
       if (this.cancelLeft > 0) {
-        Text(`¿Ha sido sin querer? Repite tu gesto de elegir para cancelar · ${this.cancelLeft} s`)
+        Text(`Sent by mistake? Repeat your select gesture to cancel · ${this.cancelLeft} s`)
           .fontSize(15)
           .fontColor(toneInk(this.msg.tone))
           .textAlign(TextAlign.Center)
@@ -140,7 +140,7 @@ struct Alert {
           .backgroundColor(this.msg.tone === 'comfort' ? '#1F000000' : '#26FFFFFF')
           .borderRadius(16)
       } else {
-        Text('Aviso activo en este dispositivo')
+        Text('Alert active on this device')
           .fontSize(15)
           .fontColor(toneInk(this.msg.tone))
           .opacity(0.85)
@@ -151,7 +151,7 @@ struct Alert {
           .width(30)
           .height(30)
           .fillColor(this.msg.tone === 'comfort' ? '#FFFFFF' : toneColor(this.msg.tone))
-        Text('Atendido')
+        Text('Attended')
           .fontSize(26)
           .fontWeight(FontWeight.Bold)
           .fontColor(this.msg.tone === 'comfort' ? '#FFFFFF' : toneColor(this.msg.tone))
@@ -161,10 +161,10 @@ struct Alert {
       .height(84)
       .borderRadius(24)
       .backgroundColor(this.msg.tone === 'comfort' ? Palette.INK : '#FFFFFF')
-      .accessibilityText('Atendido. Cerrar el aviso')
+      .accessibilityText('Attended. Close the alert')
       .onClick(() => this.close())
 
-      Text('OneMove no es un dispositivo médico ni sustituye al 112.')
+      Text('OneMove is not a medical device and does not replace emergency services.')
         .fontSize(12)
         .fontColor(toneInk(this.msg.tone))
         .opacity(0.75)

@@ -3,23 +3,23 @@ import { Actions, Gestures, NavigationModes } from '../models/Models';
 export function gestureLabel(g: string): string {
   switch (g) {
     case Gestures.EYES_CLOSED:
-      return 'Ojos cerrados (parpadeo largo)';
+      return 'Eyes closed (long blink)';
     case Gestures.HEAD_LEFT:
-      return 'Cabeza a la izquierda';
+      return 'Head left';
     case Gestures.HEAD_RIGHT:
-      return 'Cabeza a la derecha';
+      return 'Head right';
     case Gestures.MOUTH_OPEN:
-      return 'Abrir la boca';
+      return 'Open mouth';
     case Gestures.WINK_LEFT:
-      return 'Guiño ojo izquierdo';
+      return 'Left-eye wink';
     case Gestures.WINK_RIGHT:
-      return 'Guiño ojo derecho';
+      return 'Right-eye wink';
     case Gestures.GAZE_LEFT:
-      return 'Mirar a la izquierda';
+      return 'Look left';
     case Gestures.GAZE_RIGHT:
-      return 'Mirar a la derecha';
+      return 'Look right';
     case Gestures.GAZE_UP:
-      return 'Mirar arriba';
+      return 'Look up';
     default:
       return g;
   }
@@ -28,24 +28,24 @@ export function gestureLabel(g: string): string {
 export function actionLabel(a: string): string {
   switch (a) {
     case Actions.NEXT_ELEMENT:
-      return 'Siguiente';
+      return 'Next';
     case Actions.PREVIOUS_ELEMENT:
-      return 'Anterior';
+      return 'Previous';
     case Actions.SELECT:
-      return 'Elegir';
+      return 'Select';
     case Actions.BACK:
-      return 'Volver';
+      return 'Back';
     case Actions.PAUSE_RECOGNITION:
-      return 'Pausar';
+      return 'Pause';
     case Actions.RESUME_RECOGNITION:
-      return 'Reanudar';
+      return 'Resume';
     default:
       return a;
   }
 }
 
 export function modeLabel(m: string): string {
-  return m === NavigationModes.SCANNING ? 'Escaneo automático' : 'Navegación directa';
+  return m === NavigationModes.SCANNING ? 'Auto scanning' : 'Direct navigation';
 }
 
 /** Neutral surfaces, primary colours reserved for actionable buttons. */

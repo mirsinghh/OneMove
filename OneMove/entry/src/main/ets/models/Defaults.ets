@@ -19,15 +19,15 @@ function bind(g: string, action: string): ActionBinding {
 }
 
 export const DEFAULT_MESSAGES: CareMessage[] = [
-  { id: 'hurt', text: 'Me he hecho daño', icon: 'bandage', tone: 'urgent', urgent: true },
-  { id: 'pain', text: 'Tengo dolor', icon: 'bolt', tone: 'urgent', urgent: true },
-  { id: 'come', text: 'Ven, por favor', icon: 'bell', tone: 'urgent', urgent: true },
-  { id: 'toilet', text: 'Necesito ir al baño', icon: 'wc', tone: 'need', urgent: false },
-  { id: 'thirsty', text: 'Tengo sed', icon: 'drink', tone: 'need', urgent: false },
-  { id: 'hungry', text: 'Tengo hambre', icon: 'food', tone: 'need', urgent: false },
-  { id: 'posture', text: 'Cámbiame de postura', icon: 'bed', tone: 'comfort', urgent: false },
-  { id: 'temperature', text: 'Tengo frío o calor', icon: 'thermo', tone: 'comfort', urgent: false },
-  { id: 'ok', text: 'Estoy bien', icon: 'check_circle', tone: 'ok', urgent: false }
+  { id: 'hurt', text: 'I am hurt', icon: 'bandage', tone: 'urgent', urgent: true },
+  { id: 'pain', text: 'I am in pain', icon: 'bolt', tone: 'urgent', urgent: true },
+  { id: 'come', text: 'Please come', icon: 'bell', tone: 'urgent', urgent: true },
+  { id: 'toilet', text: 'I need the toilet', icon: 'wc', tone: 'need', urgent: false },
+  { id: 'thirsty', text: 'I am thirsty', icon: 'drink', tone: 'need', urgent: false },
+  { id: 'hungry', text: 'I am hungry', icon: 'food', tone: 'need', urgent: false },
+  { id: 'posture', text: 'Change my position', icon: 'bed', tone: 'comfort', urgent: false },
+  { id: 'temperature', text: 'I am cold or hot', icon: 'thermo', tone: 'comfort', urgent: false },
+  { id: 'ok', text: 'I am fine', icon: 'check_circle', tone: 'ok', urgent: false }
 ];
 
 /** Eyes only: a single long blink selects while the app scans. */
@@ -35,7 +35,7 @@ const ANA: UserProfile = {
   schemaVersion: SCHEMA_VERSION,
   id: 'ana',
   name: 'Ana',
-  template: 'Solo ojos · escaneo automático',
+  template: 'Eyes only · auto scanning',
   calibration: {
     schemaVersion: SCHEMA_VERSION,
     profileId: 'ana',
@@ -52,7 +52,7 @@ const LUIS: UserProfile = {
   schemaVersion: SCHEMA_VERSION,
   id: 'luis',
   name: 'Luis',
-  template: 'Cabeza + guiño ojo derecho · navegación directa · diseño a la derecha',
+  template: 'Head + right-eye wink · direct navigation · layout shifted right',
   calibration: {
     schemaVersion: SCHEMA_VERSION,
     profileId: 'luis',

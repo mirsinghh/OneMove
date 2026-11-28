@@ -175,7 +175,7 @@ struct Index {
           .width(18)
           .height(18)
           .fillColor(Palette.TEXT)
-        Text('Cuidador')
+        Text('Caregiver')
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.TEXT)
@@ -184,7 +184,7 @@ struct Index {
       .backgroundColor(Palette.SURFACE)
       .borderRadius(20)
       .border({ width: 1, color: Palette.BORDER })
-      .accessibilityText('Modo cuidador')
+      .accessibilityText('Caregiver mode')
       .onClick(() => this.getUIContext().getRouter().pushUrl({ url: 'pages/Caregiver' }))
     }
     .width('100%')
@@ -201,23 +201,25 @@ struct Index {
         .fontColor(Palette.TEXT)
     }
     .padding({ left: 10, right: 12, top: 6, bottom: 6 })
+    .margin({ right: 8, bottom: 6 })
     .backgroundColor(Palette.SURFACE)
     .borderRadius(16)
   }
 
   @Builder
   statusBar() {
-    Row({ space: 8 }) {
-      this.statusChip(this.tracking ? 'Te veo' : 'No te veo · en pausa',
+    Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+      this.statusChip(this.tracking ? 'Face detected' : 'Face lost · paused',
         this.tracking ? Palette.GREEN : Palette.RED)
       this.statusChip(modeLabel(this.profile.navigationMode), Palette.MUTED)
       if (gestureBus.isSimulated()) {
-        Text('SIMULADO')
+        Text('SIMULATED')
           .fontSize(11)
           .fontWeight(FontWeight.Bold)
           .letterSpacing(1)
           .fontColor(Palette.MOCK)
           .padding({ left: 8, right: 8, top: 5, bottom: 5 })
+          .margin({ bottom: 6 })
           .border({ width: 1, color: Palette.MOCK, radius: 14 })
       }
     }
@@ -252,7 +254,7 @@ struct Index {
       .justifyContent(FlexAlign.Start)
 
       if (msg.urgent) {
-        Text('URGENTE')
+        Text('URGENT')
           .fontSize(9)
           .fontWeight(FontWeight.Bold)
           .letterSpacing(0.5)
@@ -274,7 +276,7 @@ struct Index {
     .shadow(this.focus === index ? { radius: 18, color: '#33000000', offsetY: 6 } :
       { radius: 0, color: Color.Transparent })
     .animation({ duration: 180, curve: Curve.EaseOut })
-    .accessibilityText(`${msg.text}${msg.urgent ? ', urgente' : ''}`)
+    .accessibilityText(`${msg.text}${msg.urgent ? ', urgent' : ''}`)
     .onClick(() => {
       this.focus = index;
       this.select();
@@ -351,12 +353,12 @@ struct Index {
       .backgroundColor(toneColor(msg.tone))
       .borderRadius(28)
 
-      Text('¿Enviar este aviso?')
+      Text('Send this alert?')
         .fontSize(20)
         .fontWeight(FontWeight.Medium)
         .fontColor(Palette.TEXT)
-      this.confirmOption('Sí, enviar', 'check', CONFIRM_SEND, Palette.GREEN)
-      this.confirmOption('No, volver', 'close', CONFIRM_CANCEL, Palette.INK)
+      this.confirmOption('Yes, send', 'check', CONFIRM_SEND, Palette.GREEN)
+      this.confirmOption('No, go back', 'close', CONFIRM_CANCEL, Palette.INK)
     }
     .width('100%')
     .layoutWeight(1)
@@ -380,7 +382,7 @@ struct Index {
           .fontColor(Palette.MUTED)
           .textAlign(TextAlign.Center)
         if (this.lastInput.length > 0) {
-          Text(`Último gesto: ${this.lastInput}`)
+          Text(`Last gesture: ${this.lastInput}`)
             .fontSize(12)
             .fontColor(Palette.MUTED)
         }

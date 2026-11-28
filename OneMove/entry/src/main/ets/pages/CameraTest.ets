@@ -78,15 +78,15 @@ struct CameraTest {
   private statusText(): string {
     switch (this.cameraState) {
       case 'requesting':
-        return 'Solicitando permiso de cámara…';
+        return 'Requesting camera permission…';
       case 'denied':
-        return 'Permiso de cámara denegado. Actívalo en Ajustes > Apps > OneMove.';
+        return 'Camera permission denied. Enable it in Settings > Apps > OneMove.';
       case 'ready':
-        return 'Iniciando cámara…';
+        return 'Starting camera…';
       case 'running':
-        return '● Cámara activa (procesamiento local)';
+        return '● Camera on (processed on device)';
       case 'stopped':
-        return 'Cámara en pausa';
+        return 'Camera paused';
       default:
         return `Error: ${this.errorText}`;
     }
@@ -97,15 +97,15 @@ struct CameraTest {
     if (this.stats !== undefined && this.plan !== undefined) {
       Column({ space: 4 }) {
         Text(`Preview ${this.plan.preview.width}x${this.plan.preview.height} · ` +
-          `análisis ${this.stats.width}x${this.stats.height} (stride ${this.stats.rowStride}) · ` +
+          `analysis ${this.stats.width}x${this.stats.height} (stride ${this.stats.rowStride}) · ` +
           `rot ${this.stats.rotationDeg}°`)
           .fontSize(14)
-        Text(`${this.stats.processedFps.toFixed(1)} fps procesados · ${this.stats.lastProcessMs.toFixed(2)} ms/frame`)
+        Text(`${this.stats.processedFps.toFixed(1)} fps processed · ${this.stats.lastProcessMs.toFixed(2)} ms/frame`)
           .fontSize(14)
-        Text(`recibidos ${this.stats.received} · procesados ${this.stats.processed} · ` +
-          `descartados ${this.stats.dropped} · errores ${this.stats.errors}`)
+        Text(`received ${this.stats.received} · processed ${this.stats.processed} · ` +
+          `dropped ${this.stats.dropped} · errors ${this.stats.errors}`)
           .fontSize(14)
-        Text(`luma media (placeholder del motor): ${this.stats.meanLuma.toFixed(1)}`)
+        Text(`mean luma (engine placeholder): ${this.stats.meanLuma.toFixed(1)}`)
           .fontSize(14)
       }
       .alignItems(HorizontalAlign.Start)
@@ -116,7 +116,7 @@ struct CameraTest {
 
   build() {
     Column({ space: 8 }) {
-      Text('Diagnóstico de cámara')
+      Text('Camera diagnostics')
         .fontSize(20)
         .fontWeight(FontWeight.Bold)
         .margin({ top: 48 })
