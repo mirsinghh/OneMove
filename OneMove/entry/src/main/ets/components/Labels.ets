@@ -33,31 +33,36 @@ export function modeLabel(m: string): string {
   return m === NavigationModes.SCANNING ? 'Auto scanning' : 'Direct navigation';
 }
 
-/** Neutral surfaces, primary colours reserved for actionable buttons. */
+/** Stitch "Swiss minimal" tokens: light neutrals, hairlines, colour only for category and status. */
 export class Palette {
   // Neutrals
-  static readonly BG: string = '#F2F1EE';
+  static readonly BG: string = '#F8F9FA';
   static readonly SURFACE: string = '#FFFFFF';
-  static readonly SURFACE_ALT: string = '#E7E5E1';
-  static readonly TEXT: string = '#1C1C1E';
-  static readonly MUTED: string = '#6B6B70';
-  static readonly BORDER: string = '#DDDAD5';
-  // Primaries (buttons)
-  static readonly RED: string = '#D62839';
-  static readonly BLUE: string = '#1F5BD8';
+  static readonly SURFACE_ALT: string = '#F1F3F5';
+  static readonly TEXT: string = '#111315';
+  static readonly MUTED: string = '#6B7280';
+  static readonly FAINT: string = '#9CA3AF';
+  static readonly BORDER: string = '#E5E7EB';
+  // Status / category colours
+  static readonly RED: string = '#DC2626';
+  static readonly BLUE: string = '#2563EB';
   static readonly YELLOW: string = '#F5B700';
-  static readonly GREEN: string = '#1B8A5A';
-  static readonly INK: string = '#1C1C1E';
-  // Focus ring: dark outer ring, always paired with scale-up (not colour-only)
-  static readonly FOCUS: string = '#1C1C1E';
+  static readonly GREEN: string = '#059669';
+  static readonly GREEN_LIGHT: string = '#ECFDF5';
+  static readonly RED_LIGHT: string = '#FEF2F2';
+  static readonly BLUE_LIGHT: string = '#EFF6FF';
+  static readonly INK: string = '#111315';
+  // Focus ring: dark outer ring + white inner ring (not colour-only)
+  static readonly FOCUS: string = '#111315';
   // Legacy aliases used by older screens
   static readonly CARD: string = '#FFFFFF';
-  static readonly CARD_BORDER: string = '#DDDAD5';
-  static readonly URGENT: string = '#D62839';
-  static readonly OK: string = '#1B8A5A';
+  static readonly CARD_BORDER: string = '#E5E7EB';
+  static readonly URGENT: string = '#DC2626';
+  static readonly OK: string = '#059669';
   static readonly MOCK: string = '#6E56CF';
 }
 
+/** Solid tone colour (full-colour surfaces such as the caregiver monitor). */
 export function toneColor(tone: string): string {
   switch (tone) {
     case 'urgent':
@@ -74,4 +79,46 @@ export function toneColor(tone: string): string {
 /** Foreground on a tone: dark on yellow (contrast), white elsewhere. */
 export function toneInk(tone: string): string {
   return tone === 'comfort' ? Palette.INK : '#FFFFFF';
+}
+
+/** Category label shown on tiles and cards. */
+export function toneLabel(tone: string): string {
+  switch (tone) {
+    case 'urgent':
+      return 'Urgent';
+    case 'need':
+      return 'Needs';
+    case 'comfort':
+      return 'Comfort';
+    default:
+      return 'Status';
+  }
+}
+
+/** Category accent: dot and label colour on white surfaces. */
+export function toneAccent(tone: string): string {
+  switch (tone) {
+    case 'urgent':
+      return Palette.RED;
+    case 'need':
+      return Palette.BLUE;
+    case 'comfort':
+      return Palette.MUTED;
+    default:
+      return Palette.GREEN;
+  }
+}
+
+/** Light tint behind a category icon. */
+export function toneTint(tone: string): string {
+  switch (tone) {
+    case 'urgent':
+      return Palette.RED_LIGHT;
+    case 'need':
+      return Palette.BLUE_LIGHT;
+    case 'comfort':
+      return Palette.SURFACE_ALT;
+    default:
+      return Palette.GREEN_LIGHT;
+  }
 }

@@ -10,6 +10,13 @@
     "deliveryWithInstall": true,
     "installationFree": false,
     "pages": "$profile:main_pages",
+    "metadata": [
+      {
+        // Huawei Push Kit: Client ID from AppGallery Connect (Project settings > General > App > Client ID).
+        "name": "client_id",
+        "value": "REPLACE_WITH_AGC_CLIENT_ID"
+      }
+    ],
     "requestPermissions": [
       {
         "name": "ohos.permission.VIBRATE"

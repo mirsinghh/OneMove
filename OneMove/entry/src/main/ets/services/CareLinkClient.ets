@@ -4,6 +4,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   AlertStatus, CARELINK_PORT, encode, LineReader, LinkMessage, LinkType, newMessage
 } from './CareLinkProtocol';
+import { LowBatteryTracker, postNotification } from './BatteryMonitor';
 
 const TAG = 'CareLinkClient';
 const RETRY_MS = 3000;
@@ -29,6 +30,8 @@ export class PatientStatus {
   simulated: boolean = false;
   lastActivityTs: number = 0;
   activeAlertId: string = '';
+  battery: number = -1;
+  plugged: boolean = false;
   /** Local time when the last message (any type) arrived. */
   lastSeenTs: number = 0;
 }
@@ -48,6 +51,8 @@ export class CareLinkClient {
   private retryTimer: number = -1;
   private wanted: boolean = false;
   private listeners: ClientListener[] = [];
+  private lowBattery: LowBatteryTracker = new LowBatteryTracker();
+  private pushToken: string = '';
 
   state: LinkState = 'idle';
   status: PatientStatus = new PatientStatus();
@@ -86,6 +91,17 @@ export class CareLinkClient {
     this.setState('idle');
   }
 
+  /** Huawei Push token of this phone; handed to the patient phone so alerts arrive with the app closed. */
+  setPushToken(token: string): void {
+    if (token.length === 0 || token === this.pushToken) {
+      return;
+    }
+    this.pushToken = token;
+    const m = newMessage(LinkType.PUSH_TOKEN);
+    m.pushToken = token;
+    this.send(m); // no-op if not connected yet: the next hello carries it
+  }
+
   sendAck(alertId: string, status: string): void {
     const m = newMessage(LinkType.ACK);
     m.alertId = alertId;
@@ -110,6 +126,9 @@ export class CareLinkClient {
       const hello = newMessage(LinkType.HELLO);
       hello.role = 'caregiver';
       hello.code = this.code;
+      if (this.pushToken.length > 0) {
+        hello.pushToken = this.pushToken;
+      }
       await s.send({ data: encode(hello) });
     } catch (e) {
       this.onLost(`connect failed ${(e as BusinessError).code}`);
@@ -143,6 +162,9 @@ export class CareLinkClient {
         this.status.simulated = m.simulated ?? false;
         this.status.lastActivityTs = m.lastActivityTs ?? 0;
         this.status.activeAlertId = m.activeAlertId ?? '';
+        this.status.battery = m.battery ?? -1;
+        this.status.plugged = m.plugged ?? false;
+        this.checkBattery();
         break;
       case LinkType.ALERT:
         this.addAlert(m);
@@ -156,6 +178,16 @@ export class CareLinkClient {
         break;
     }
     this.notify();
+  }
+
+  /** Low battery on the patient's phone is announced here too: the caregiver is the one who can plug it in. */
+  private checkBattery(): void {
+    const step = this.lowBattery.check(this.status.battery, this.status.plugged);
+    if (step > 0) {
+      const who = this.status.profile.length > 0 ? this.status.profile : 'The patient';
+      postNotification(`${who}'s phone battery is low: ${this.status.battery}%`,
+        'Plug in the charger, or OneMove will stop working on that phone.');
+    }
   }
 
   private addAlert(m: LinkMessage): void {

@@ -24,6 +24,24 @@ export function iconFor(key: string): Resource {
       return $r('app.media.ic_close');
     case 'sliders':
       return $r('app.media.ic_sliders');
+    case 'lock':
+      return $r('app.media.ic_lock');
+    case 'chevron_right':
+      return $r('app.media.ic_chevron_right');
+    case 'arrow_back':
+      return $r('app.media.ic_arrow_back');
+    case 'arrow_forward':
+      return $r('app.media.ic_arrow_forward');
+    case 'info':
+      return $r('app.media.ic_info');
+    case 'person':
+      return $r('app.media.ic_person');
+    case 'add':
+      return $r('app.media.ic_add');
+    case 'camera':
+      return $r('app.media.ic_camera');
+    case 'target':
+      return $r('app.media.ic_target');
     default:
       return $r('app.media.ic_check_circle');
   }

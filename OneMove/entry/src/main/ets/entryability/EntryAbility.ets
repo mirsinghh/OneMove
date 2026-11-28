@@ -4,6 +4,7 @@ import { window } from '@kit.ArkUI';
 import { profileService } from '../services/ProfileService';
 import { careLinkServer } from '../services/CareLinkServer';
 import { alertLog } from '../services/AlertLog';
+import { askNotificationPermission, batteryMonitor } from '../services/BatteryMonitor';
 
 const DOMAIN = 0x0000;
 
@@ -16,8 +17,9 @@ export default class EntryAbility extends UIAbility {
     }
     profileService.init(this.context);
     alertLog.init(this.context);
-    if (profileService.getRole() === 'patient') {
+    if (profileService.hasChosenRole() && profileService.getRole() === 'patient') {
       careLinkServer.start(); // lets paired caregiver devices on the LAN follow alerts live
+      batteryMonitor.start(() => profileService.active().name); // low battery warnings here and on caregivers' phones
     }
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
   }
@@ -30,13 +32,17 @@ export default class EntryAbility extends UIAbility {
     // Main window is created, set main page for this ability
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageCreate');
 
-    const startPage = profileService.getRole() === 'caregiver' ? 'pages/CaregiverMonitor' : 'pages/Index';
+    // First launch: ask who this phone is for instead of silently starting in patient mode.
+    const startPage = !profileService.hasChosenRole() ? 'pages/RoleSelect' :
+      (profileService.getRole() === 'caregiver' ? 'pages/CaregiverMonitor' : 'pages/Index');
     windowStage.loadContent(startPage, (err) => {
       if (err.code) {
         hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
         return;
       }
       hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content.');
+      // Low-battery and connection warnings are posted as notifications (system dialog, asked once).
+      askNotificationPermission(this.context);
     });
   }
 

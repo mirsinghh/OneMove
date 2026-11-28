@@ -14,6 +14,9 @@ const KEY_ROLE = 'deviceRole';
 const KEY_PAIR_CODE = 'pairingCode';
 const KEY_TARGET_HOST = 'caregiverTargetHost';
 const KEY_TARGET_CODE = 'caregiverTargetCode';
+const KEY_PUSH_TOKENS = 'pushTokens';
+const KEY_RELAY_URL = 'pushRelayUrl';
+const KEY_RELAY_KEY = 'pushRelayKey';
 // Legacy keys (profiles and calibrations used to live in Preferences; migrated to files on first run).
 const LEGACY_CUSTOM_PROFILES = 'customProfiles';
 const LEGACY_CALIBRATION_PREFIX = 'calibration_';
@@ -39,9 +42,14 @@ export class ProfileService {
   /** Every profile saved on this device: edited built-ins (same id) and caregiver-created ones. */
   private saved: UserProfile[] = [];
   private role: DeviceRole = 'patient';
+  /** False until someone picks what this phone is for (first launch shows the role screen). */
+  private roleChosen: boolean = false;
   private pairingCode: string = '';
   private targetHost: string = '';
   private targetCode: string = '';
+  private pushTokens: string[] = [];
+  private relayUrl: string = '';
+  private relayKey: string = '';
 
   init(context: common.Context): void {
     this.profileFiles.init(context.filesDir, 'profiles');
@@ -52,6 +60,7 @@ export class ProfileService {
       this.showMock = this.store.getSync(KEY_SHOW_MOCK, false) as boolean;
       this.loadEnabledOverrides();
       this.role = (this.store.getSync(KEY_ROLE, 'patient') as string) === 'caregiver' ? 'caregiver' : 'patient';
+      this.roleChosen = this.store.hasSync(KEY_ROLE);
       this.pairingCode = this.store.getSync(KEY_PAIR_CODE, '') as string;
       if (this.pairingCode.length !== 4) {
         this.pairingCode = Math.floor(1000 + Math.random() * 9000).toString();
@@ -59,6 +68,14 @@ export class ProfileService {
       }
       this.targetHost = this.store.getSync(KEY_TARGET_HOST, '') as string;
       this.targetCode = this.store.getSync(KEY_TARGET_CODE, '') as string;
+      this.relayUrl = this.store.getSync(KEY_RELAY_URL, '') as string;
+      this.relayKey = this.store.getSync(KEY_RELAY_KEY, '') as string;
+      try {
+        const tokens = JSON.parse(this.store.getSync(KEY_PUSH_TOKENS, '[]') as string) as string[];
+        this.pushTokens = Array.isArray(tokens) ? tokens.filter((t: string) => typeof t === 'string') : [];
+      } catch (e) {
+        this.pushTokens = [];
+      }
       this.migrateLegacy();
     } catch (e) {
       hilog.error(0x4D41, 'ProfileService', 'init failed: %{public}s', JSON.stringify(e));
@@ -309,8 +326,13 @@ export class ProfileService {
     return this.role;
   }
 
+  hasChosenRole(): boolean {
+    return this.roleChosen;
+  }
+
   setRole(role: DeviceRole): void {
     this.role = role;
+    this.roleChosen = true;
     this.save(KEY_ROLE, role);
   }
 
@@ -334,6 +356,40 @@ export class ProfileService {
     this.save(KEY_TARGET_CODE, code);
   }
 
+  // ---- Push notifications (patient device) ----
+
+  /** Push tokens of caregiver phones that paired over CareLink (newest first, max 5). */
+  getPushTokens(): string[] {
+    return this.pushTokens.slice();
+  }
+
+  addPushToken(token: string): void {
+    if (token.length === 0 || this.pushTokens.indexOf(token) === 0) {
+      return;
+    }
+    this.pushTokens = [token].concat(this.pushTokens.filter((t: string) => t !== token)).slice(0, 5);
+    this.save(KEY_PUSH_TOKENS, JSON.stringify(this.pushTokens));
+  }
+
+  clearPushTokens(): void {
+    this.pushTokens = [];
+    this.save(KEY_PUSH_TOKENS, '[]');
+  }
+
+  getRelayUrl(): string {
+    return this.relayUrl;
+  }
+
+  getRelayKey(): string {
+    return this.relayKey;
+  }
+
+  setRelay(url: string, key: string): void {
+    this.relayUrl = url.trim();
+    this.relayKey = key.trim();
+    this.save(KEY_RELAY_URL, this.relayUrl);
+    this.save(KEY_RELAY_KEY, this.relayKey);
+  }
   private save(key: string, value: preferences.ValueType): void {
     if (this.store === undefined) {
       return;

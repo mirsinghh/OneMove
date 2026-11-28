@@ -4,7 +4,7 @@ import { ActionMapper } from '../engine/ActionMapper';
 import { Actions, CareMessage, GestureEvent } from '../models/Models';
 import { gestureBus } from '../services/GestureBus';
 import { profileService } from '../services/ProfileService';
-import { Palette, toneColor, toneInk } from '../components/Labels';
+import { Palette, toneAccent, toneTint } from '../components/Labels';
 import { iconFor } from '../components/Icons';
 import { MockPanel } from '../components/MockPanel';
 import { careLinkServer } from '../services/CareLinkServer';
@@ -31,6 +31,7 @@ struct Alert {
   private unsubscribe: (() => void) | undefined = undefined;
   private mapper: ActionMapper = new ActionMapper(profileService.active());
   @State caregiverComing: boolean = false;
+  @State pulse: boolean = false;
   @State caregiversLinked: number = careLinkServer.connectedCaregivers();
   private alertId: string = '';
   private closed: boolean = false;
@@ -131,107 +132,197 @@ struct Alert {
     return true;
   }
 
-  build() {
-    Column({ space: 18 }) {
-      Text(this.msg.urgent ? 'URGENT ALERT' : 'ALERT')
-        .fontSize(13)
-        .fontWeight(FontWeight.Bold)
-        .letterSpacing(2)
-        .fontColor(toneColor(this.msg.tone))
-        .backgroundColor(toneInk(this.msg.tone))
-        .borderRadius(14)
-        .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+  private statusLine(): string {
+    if (this.caregiverComing) {
+      return 'On the way';
+    }
+    return this.caregiversLinked > 0 ? `Alert sent to ${this.caregiversLinked} caregiver device(s)` :
+      'Alert active on this device';
+  }
 
+  build() {
+    Column({ space: 16 }) {
       Blank()
 
-      Stack() {
-        Image(iconFor(this.msg.icon))
+      // Hero card: what was asked, when, by whom.
+      Column() {
+        Row({ space: 8 }) {
+          Circle({ width: 7, height: 7 })
+            .fill(toneAccent(this.msg.tone))
+          Text(this.msg.urgent ? 'URGENT ALERT' : 'ALERT SENT')
+            .fontSize(11)
+            .fontWeight(FontWeight.Bold)
+            .letterSpacing(1.2)
+            .fontColor(toneAccent(this.msg.tone))
+          Text('·')
+            .fontSize(12)
+            .fontColor(Palette.FAINT)
+          Text(this.sentAt)
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.MUTED)
+        }
+        .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+        .backgroundColor(toneTint(this.msg.tone))
+        .borderRadius(14)
+
+        Stack() {
+          // Halo pulses while nobody has reacted yet: the only looping motion in the app.
+          if (!this.caregiverComing) {
+            Circle({ width: 96, height: 96 })
+              .fill(toneAccent(this.msg.tone))
+              .opacity(this.pulse ? 0 : 0.22)
+              .scale({ x: this.pulse ? 1.45 : 1, y: this.pulse ? 1.45 : 1 })
+              .onAppear(() => {
+                this.getUIContext().animateTo({ duration: 1500, curve: Curve.EaseOut, iterations: -1 }, () => {
+                  this.pulse = true;
+                });
+              })
+          }
+          Column() {
+            Image(iconFor(this.msg.icon))
+              .width(48)
+              .height(48)
+              .fillColor(this.msg.tone === 'comfort' ? Palette.TEXT : toneAccent(this.msg.tone))
+          }
           .width(96)
           .height(96)
-          .fillColor(toneInk(this.msg.tone))
-      }
-      .width(176)
-      .height(176)
-      .borderRadius(88)
-      .backgroundColor(this.msg.tone === 'comfort' ? '#1F000000' : '#26FFFFFF')
+          .borderRadius(48)
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor(toneTint(this.msg.tone))
+          .border({ width: 1, color: Palette.BORDER })
+        }
+        .width(140)
+        .height(140)
+        .margin({ top: 8, bottom: 6 })
 
-      Text(this.msg.text)
-        .fontSize(38)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(toneInk(this.msg.tone))
-        .textAlign(TextAlign.Center)
-      Text(`${this.profileName()} · ${this.sentAt}`)
-        .fontSize(18)
-        .fontColor(toneInk(this.msg.tone))
-        .opacity(0.8)
+        Text(this.msg.text)
+          .fontSize(32)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.TEXT)
+          .textAlign(TextAlign.Center)
+        Text(`${this.profileName()} needs your attention`)
+          .fontSize(15)
+          .fontColor(Palette.MUTED)
+          .textAlign(TextAlign.Center)
+          .margin({ top: 6 })
+      }
+      .width('100%')
+      .padding(24)
+      .alignItems(HorizontalAlign.Center)
+      .backgroundColor(Palette.SURFACE)
+      .borderRadius(16)
+      .border({ width: 1, color: Palette.BORDER })
+
+      // Caregiver status (real CareLink state only).
+      Row({ space: 12 }) {
+        Stack({ alignContent: Alignment.BottomEnd }) {
+          Column() {
+            Image(iconFor('person'))
+              .width(20)
+              .height(20)
+              .fillColor(Palette.MUTED)
+          }
+          .width(44)
+          .height(44)
+          .borderRadius(22)
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor(Palette.SURFACE_ALT)
+          .border({ width: 1, color: Palette.BORDER })
+
+          Circle({ width: 10, height: 10 })
+            .fill(this.caregiverComing || this.caregiversLinked > 0 ? Palette.GREEN : Palette.FAINT)
+            .stroke('#FFFFFF')
+            .strokeWidth(2)
+        }
+
+        Column({ space: 2 }) {
+          Text('Caregiver')
+            .fontSize(16)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.TEXT)
+          Text(this.statusLine())
+            .fontSize(13)
+            .fontColor(this.caregiverComing ? Palette.GREEN : Palette.MUTED)
+            .animation({ duration: 250 })
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+
+        Column() {
+          Image(iconFor('bell'))
+            .width(18)
+            .height(18)
+            .fillColor(Palette.MUTED)
+        }
+        .width(36)
+        .height(36)
+        .borderRadius(18)
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor('#F5F5F4')
+      }
+      .width('100%')
+      .padding(16)
+      .backgroundColor(Palette.SURFACE)
+      .borderRadius(12)
+      .border({ width: 1, color: Palette.BORDER })
+
+      // False-alarm window: the patient repeats their select gesture.
+      if (!this.caregiverComing && this.cancelLeft > 0) {
+        Row({ space: 12 }) {
+          Text('Sent by mistake? Repeat your select gesture to cancel')
+            .fontSize(13)
+            .fontColor(Palette.TEXT)
+            .layoutWeight(1)
+          Text(`${this.cancelLeft}s`)
+            .fontSize(13)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Palette.TEXT)
+            .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+            .backgroundColor(Palette.SURFACE_ALT)
+            .borderRadius(10)
+        }
+        .width('100%')
+        .padding(14)
+        .backgroundColor(Palette.SURFACE)
+        .borderRadius(12)
+        .border({ width: 1, color: Palette.BORDER })
+        .transition(TransitionEffect.OPACITY.animation({ duration: 250 }))
+      }
 
       Blank()
 
-      if (this.caregiverComing) {
-        Row({ space: 10 }) {
-          Image(iconFor('check'))
-            .width(24)
-            .height(24)
-            .fillColor(Palette.GREEN)
-          Text('Your caregiver is on the way')
-            .fontSize(18)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(Palette.TEXT)
-        }
-        .justifyContent(FlexAlign.Center)
-        .width('100%')
-        .padding(14)
-        .backgroundColor('#FFFFFF')
-        .borderRadius(16)
-      } else if (this.cancelLeft > 0) {
-        Text(`Sent by mistake? Repeat your select gesture to cancel · ${this.cancelLeft} s`)
-          .fontSize(15)
-          .fontColor(toneInk(this.msg.tone))
-          .textAlign(TextAlign.Center)
-          .width('100%')
-          .padding(14)
-          .backgroundColor(this.msg.tone === 'comfort' ? '#1F000000' : '#26FFFFFF')
-          .borderRadius(16)
-      } else {
-        Text(this.caregiversLinked > 0 ? `Alert sent to ${this.caregiversLinked} caregiver device(s)` :
-          'Alert active on this device')
-          .fontSize(15)
-          .fontColor(toneInk(this.msg.tone))
-          .opacity(0.85)
-      }
-
-      Row({ space: 12 }) {
-        Image(iconFor('check'))
-          .width(30)
-          .height(30)
-          .fillColor(this.msg.tone === 'comfort' ? '#FFFFFF' : toneColor(this.msg.tone))
+      Row({ space: 10 }) {
+        Image(iconFor('check_circle'))
+          .width(22)
+          .height(22)
+          .fillColor('#FFFFFF')
         Text('Attended')
-          .fontSize(26)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(this.msg.tone === 'comfort' ? '#FFFFFF' : toneColor(this.msg.tone))
+          .fontSize(18)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#FFFFFF')
       }
       .justifyContent(FlexAlign.Center)
       .width('100%')
-      .height(84)
-      .borderRadius(24)
-      .backgroundColor(this.msg.tone === 'comfort' ? Palette.INK : '#FFFFFF')
+      .height(60)
+      .borderRadius(12)
+      .backgroundColor(Palette.INK)
       .accessibilityText('Attended. Close the alert')
       .onClick(() => this.close(AlertStatus.ATTENDED))
 
       Text('OneMove is not a medical device and does not replace emergency services.')
-        .fontSize(12)
-        .fontColor(toneInk(this.msg.tone))
-        .opacity(0.75)
+        .fontSize(11)
+        .fontColor(Palette.FAINT)
+        .textAlign(TextAlign.Center)
       if (this.showMock && this.cancelLeft > 0) {
         MockPanel({ gestures: this.mapper.enabledGestures() })
       }
     }
     .width('100%')
     .height('100%')
-    .padding({ left: 20, right: 20, top: 64, bottom: 28 })
-    .backgroundColor(toneColor(this.msg.tone))
+    .padding({ left: 16, right: 16, top: 56, bottom: 24 })
+    .backgroundColor(Palette.BG)
   }
-
   private profileName(): string {
     return profileService.active().name;
   }

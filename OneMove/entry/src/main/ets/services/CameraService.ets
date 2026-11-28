@@ -6,7 +6,9 @@ import native from 'libentry.so';
 
 const DOMAIN = 0x4D41;
 const TAG = 'CameraService';
-const ANALYSIS_MIN_WIDTH = 640;
+// Battery: one small stream size (640x360) for both preview and analysis; frame rate locked near 30 fps below.
+const TARGET_WIDTH = 640;
+const TARGET_HEIGHT = 360;
 const TARGET_FPS = 30;
 
 export interface Size {
@@ -68,17 +70,17 @@ export class CameraService {
       hilog.info(DOMAIN, TAG, 'profile %{public}dx%{public}d fmt=%{public}d', p.size.width, p.size.height, p.format);
     });
 
-    // Display: largest 16:9 up to 1920 wide, else the largest available.
-    const byArea = profiles.slice().sort((a: camera.Profile, b: camera.Profile) =>
-      b.size.width * b.size.height - a.size.width * a.size.height);
-    this.previewProfile = byArea.find((p: camera.Profile) =>
-      p.size.width <= 1920 && Math.abs(aspect(p) - 16 / 9) < 0.01) ?? byArea[0];
-
-    // Analysis: same aspect ratio, smallest with width >= 640, else the smallest overall.
-    const target = aspect(this.previewProfile);
-    const sameAspect = byArea.filter((p: camera.Profile) => Math.abs(aspect(p) - target) < 0.01).reverse();
-    this.analysisProfile = sameAspect.find((p: camera.Profile) => p.size.width >= ANALYSIS_MIN_WIDTH) ??
-      byArea[byArea.length - 1];
+    // 640x360 for both streams: the on-screen preview is a small thumbnail, so a large preview stream
+    // only costs battery. Fallback: smallest 16:9 at least 640 wide, else the smallest overall.
+    const byAreaAsc = profiles.slice().sort((a: camera.Profile, b: camera.Profile) =>
+      a.size.width * a.size.height - b.size.width * b.size.height);
+    const chosen = byAreaAsc.find((p: camera.Profile) =>
+      p.size.width === TARGET_WIDTH && p.size.height === TARGET_HEIGHT) ??
+      byAreaAsc.find((p: camera.Profile) => p.size.width >= TARGET_WIDTH && Math.abs(aspect(p) - 16 / 9) < 0.01) ??
+      byAreaAsc[0];
+    this.previewProfile = chosen;
+    this.analysisProfile = chosen;
+    hilog.info(DOMAIN, TAG, 'stream size %{public}dx%{public}d', chosen.size.width, chosen.size.height);
 
     return {
       preview: { width: this.previewProfile.size.width, height: this.previewProfile.size.height },
