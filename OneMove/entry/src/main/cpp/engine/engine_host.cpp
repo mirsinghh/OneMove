@@ -54,10 +54,10 @@ int32_t EngineHostStartCalibration(const std::string &gesture)
     return g_engine ? g_engine->startCalibration(gesture) : kErrNotInitialized;
 }
 
-CalibrationSampleResult EngineHostCaptureSample()
+CalibrationSampleResult EngineHostCaptureSample(int32_t windowMs)
 {
     std::lock_guard<std::mutex> lk(g_mtx);
-    return g_engine ? g_engine->captureCalibrationSample() : CalibrationSampleResult();
+    return g_engine ? g_engine->captureCalibrationSample(windowMs) : CalibrationSampleResult();
 }
 
 std::string EngineHostFinishCalibration()

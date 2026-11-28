@@ -216,10 +216,20 @@ napi_value CalibrationStartNapi(napi_env env, napi_callback_info info)
     return MakeInt(env, motionaccess::EngineHostStartCalibration(gesture));
 }
 
-// calibrationCapture(): { gesture, samplesCollected, quality, trackingOk }
-napi_value CalibrationCaptureNapi(napi_env env, napi_callback_info /*info*/)
+// calibrationCapture(windowMs?: number): { gesture, samplesCollected, quality, trackingOk }
+napi_value CalibrationCaptureNapi(napi_env env, napi_callback_info info)
 {
-    const motionaccess::CalibrationSampleResult r = motionaccess::EngineHostCaptureSample();
+    size_t argc = 1;
+    napi_value args[1] = {nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    int32_t windowMs = 0;
+    if (argc >= 1) {
+        double v = 0;
+        if (napi_get_value_double(env, args[0], &v) == napi_ok && v > 0 && v <= 5000) {
+            windowMs = static_cast<int32_t>(v);
+        }
+    }
+    const motionaccess::CalibrationSampleResult r = motionaccess::EngineHostCaptureSample(windowMs);
     napi_value obj = nullptr;
     napi_create_object(env, &obj);
     napi_set_named_property(env, obj, "gesture", MakeString(env, r.gesture));

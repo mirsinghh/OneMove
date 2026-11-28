@@ -48,10 +48,16 @@ gestos, la robustez temporal, la calibración individual y la gestión de falsos
 - **Lo que no podemos afirmar**: que una cámara distinga con certeza si un movimiento es voluntario. Reducimos falsas activaciones con
   calibración y análisis temporal, no las eliminamos.
 
-## Calibración individual
-El cuidador captura el reposo y varias repeticiones de cada gesto. El motor ajusta por persona la línea base, los umbrales de activación y
-liberación y el tiempo de mantenimiento, con un margen sobre el ruido en reposo. Si un gesto no se separa con claridad del reposo o la
-persona no lo repite de forma fiable, **se desactiva** en vez de inventar un umbral. No es una evaluación médica.
+## Calibración individual (guiada, en tres niveles)
+Como cuando se registra una cara en una app de banco: la persona está sola ante la pantalla y esta le guía.
+1. **Reposo**: se queda quieta y la app lo graba tres veces por sí sola (línea base y ruido normal de su cara).
+2. **Cada gesto, a tres niveles de SU propio movimiento**: primero el máximo cómodo (100 %), luego unos dos tercios (65 %) y luego un tercio
+   (35 %). Un medidor en vivo muestra hasta dónde va y marca la zona objetivo; cuando mantiene el nivel pedido, se graba solo.
+3. **Ajuste**: el motor fija el umbral a partir de la repetición más débil que se separe con claridad del reposo, con un margen sobre el
+   ruido, de modo que también funcione su movimiento ligero. Si el 35 % es demasiado pequeño se usa el 65 %; si ninguno se separa del
+   reposo, el gesto se **desactiva** en vez de inventar un umbral. También se acorta el tiempo de mantenimiento si la persona solo puede
+   mantener poco, sin bajar de un suelo que un parpadeo natural no alcance.
+No es una evaluación médica.
 
 ## Lo medido en el móvil (honesto)
 - 29,6–30,5 fps sostenidos; ~22 ms por fotograma con cara. El tope es la cámara (12–30 fps), no el motor.

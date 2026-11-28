@@ -3,6 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CameraPlan } from '../services/CameraService';
 import { EngineSession } from '../services/EngineSession';
 import { ActionMapper, enabledGesturesOf } from '../engine/ActionMapper';
+import { focusAfterRowMove } from '../engine/GridNavigation';
 import { DEFAULT_MESSAGES, GRID_CENTER, SCAN_ORDER } from '../models/Defaults';
 import { ActionBinding, Actions, CareMessage, GestureEvent, NavigationModes, UserProfile } from '../models/Models';
 import { gestureBus } from '../services/GestureBus';
@@ -11,6 +12,7 @@ import { actionLabel, gestureLabel, modeLabel, Palette, toneColor, toneInk } fro
 import { iconFor } from '../components/Icons';
 import { MockPanel } from '../components/MockPanel';
 
+const GRID_COLUMNS: number = 3;
 const CONFIRM_SEND: number = 0;
 const CONFIRM_CANCEL: number = 1;
 
@@ -154,6 +156,12 @@ struct Index {
         this.focus = (this.focus - 1 + n) % n;
         this.restartScan();
         break;
+      case Actions.MOVE_UP:
+        this.moveRow(-1);
+        break;
+      case Actions.MOVE_DOWN:
+        this.moveRow(1);
+        break;
       case Actions.SELECT:
         this.select();
         break;
@@ -169,6 +177,16 @@ struct Index {
       default:
         break;
     }
+  }
+
+  /** Up / down in the 3x3 grid (wraps around). On the two-option confirmation, up and down just switch option. */
+  private moveRow(dir: number): void {
+    if (this.confirming !== undefined) {
+      this.focus = (this.focus + 1) % this.itemCount();
+    } else {
+      this.focus = focusAfterRowMove(this.focus, this.messages.length, GRID_COLUMNS, dir);
+    }
+    this.restartScan();
   }
 
   private select(): void {

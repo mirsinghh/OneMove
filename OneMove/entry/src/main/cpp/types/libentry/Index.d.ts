@@ -108,7 +108,8 @@ export interface CalibrationSample {
 }
 /** 'REST' or HEAD_LEFT / HEAD_RIGHT / MOUTH_OPEN / EYES_CLOSED. Returns 0 on success. */
 export const calibrationStart: (gesture: string) => number;
-export const calibrationCapture: () => CalibrationSample;
+/** Optional windowMs (1..5000): analyse only the last windowMs ms of frames (the held plateau); omitted = ~1.5 s. */
+export const calibrationCapture: (windowMs?: number) => CalibrationSample;
 /** Ends the session and returns the CalibrationProfile JSON ('' on error). Does not persist it. */
 export const calibrationFinish: () => string;
 /** Aborts a calibration session and resets the gesture tracker. */

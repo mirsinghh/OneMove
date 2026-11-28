@@ -18,8 +18,8 @@ interface CalibrationParams {
   id: string;
 }
 
-const ACTIONS: string[] = [Actions.SELECT, Actions.NEXT_ELEMENT, Actions.PREVIOUS_ELEMENT, Actions.BACK,
-  Actions.PAUSE_RECOGNITION, Actions.RESUME_RECOGNITION];
+const ACTIONS: string[] = [Actions.SELECT, Actions.NEXT_ELEMENT, Actions.PREVIOUS_ELEMENT, Actions.MOVE_UP,
+  Actions.MOVE_DOWN, Actions.BACK, Actions.PAUSE_RECOGNITION, Actions.RESUME_RECOGNITION];
 const SCAN_INTERVALS_MS: number[] = [1500, 2000, 3000, 4000];
 const SIDES: LayoutSide[] = ['center', 'left', 'right'];
 

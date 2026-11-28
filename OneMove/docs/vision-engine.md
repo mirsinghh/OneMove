@@ -294,3 +294,18 @@ alcanzada, bajó de 33-100 % a 2-17 % en esos mismos giros. **Pendiente de verif
 - **Repeticion sin volver al centro** (solo ejes de la cabeza): bajada y subida >= max(5 grados, 30 % de la amplitud) y >= 0,4 s desde el
   evento anterior cuentan otro gesto. Verificado parcialmente: un caso a 0,63 s (antes imposible) y ninguna rafaga falsa en 52 eventos.
 - Medido con ambos cambios previos al de exclusividad: 52 eventos, 4 descartados (8 %), 30 fps.
+
+## Calibracion graduada 100 / 65 / 35 %, acciones de subir/bajar y enfriamiento (2026-11-28)
+- **Calibracion guiada por niveles** (`pages/Calibration.ets` + `calibration/calibrator.*`): por gesto, tres capturas al 100 %, 65 % y 35 % del
+  movimiento de la propia persona, con medidor en vivo y captura automatica al mantener el nivel (el reposo tambien es automatico). La pantalla
+  lee la senal en vivo del apartado `calibration` de `getEngineDiagnostics()` (gesto, reposo medido, senal suavizada ~80 ms) porque durante la
+  calibracion el tracker esta parado. `calibrationCapture(windowMs?)` limita el analisis a los ultimos ms (la meseta mantenida, sin el movimiento
+  anterior).
+- **Regla del umbral**: se parte de la repeticion MAS DEBIL cuya diferencia con el reposo llega al minimo (`max(MinDelta, 3 sigma)`); se ignoran las
+  que se quedan cortas; si ninguna llega, el gesto se desactiva. Activacion = 55 % de esa diferencia (con margen de 4 sigma del reposo, tope
+  80 %). Sustituye a la regla anterior "no mas de 1,3x la repeticion mas debil", pensada para repeticiones iguales. **El 55 % es una eleccion
+  nuestra y no esta contrastada con datos: si hay disparos de mas, hay que subirlo.** Pendiente de verificar con una persona.
+- **Acciones `MOVE_UP` / `MOVE_DOWN`** (subir/bajar una fila de la cuadricula 3x3 con vuelta, solo en navegacion directa); ver gesture-library.md.
+- **Enfriamiento en `ActionMapper`**: con el motor real solo se quita el doble envio (300 ms); el motor ya espacia sus eventos (>= 0,4 s entre
+  repeticiones). Antes el enfriamiento de la plantilla (600-1200 ms) se habria tragado los dobles rapidos. El motor simulado conserva el
+  enfriamiento completo.

@@ -35,6 +35,20 @@ export function validateProfile(profile: UserProfile, calibrated: boolean): Prof
       });
     }
   }
+  if (profile.navigationMode === NavigationModes.SCANNING &&
+    (bound(profile, Actions.MOVE_UP).length > 0 || bound(profile, Actions.MOVE_DOWN).length > 0)) {
+    issues.push({
+      level: 'info',
+      text: 'Move up / Move down only work in Direct navigation. In Scanning mode the app moves by itself.'
+    });
+  }
+  if ((bound(profile, Actions.MOVE_UP).length > 0) !== (bound(profile, Actions.MOVE_DOWN).length > 0)) {
+    issues.push({
+      level: 'info',
+      text: 'Only one of "Move up" / "Move down" is bound. Bind both so the person can go back the way they came ' +
+        '(the grid wraps around, but that takes more movements).'
+    });
+  }
   selects.forEach((b: ActionBinding) => {
     const def = gestureDef(b.gesture);
     if (def !== undefined && !def.goodForSelect) {

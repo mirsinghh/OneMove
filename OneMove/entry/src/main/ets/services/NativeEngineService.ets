@@ -119,8 +119,9 @@ export class NativeEngineService {
     return this.active && native.calibrationStart(gesture) === 0;
   }
 
-  calibrationCapture(): CalibrationSample {
-    return native.calibrationCapture();
+  /** windowMs: analyse only the last windowMs ms (the held plateau); omitted = the engine's default ~1.5 s. */
+  calibrationCapture(windowMs?: number): CalibrationSample {
+    return windowMs === undefined ? native.calibrationCapture() : native.calibrationCapture(windowMs);
   }
 
   /** Ends the session and returns the profile JSON ('' on error); the caller decides whether to save it. */

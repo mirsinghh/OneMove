@@ -87,7 +87,8 @@ public:
     virtual int32_t initialize(const EngineOptions& options, EventSink onGesture, StatusSink onStatus) = 0;
     virtual void processFrame(const FrameView& frame) = 0;
     virtual int32_t startCalibration(const std::string& gesture) = 0;  // "REST" para reposo.
-    virtual CalibrationSampleResult captureCalibrationSample() = 0;
+    // `windowMs` > 0: solo los ultimos windowMs ms de fotogramas (calibracion graduada); 0 = ventana completa (~1,5 s).
+    virtual CalibrationSampleResult captureCalibrationSample(int32_t windowMs = 0) = 0;
     virtual std::string finishCalibration() = 0;      // Devuelve CalibrationProfile JSON (o "" si error).
     virtual std::string getCalibrationProfile() = 0;  // CalibrationProfile JSON.
     virtual int32_t setCalibrationProfile(const std::string& profileJson) = 0;

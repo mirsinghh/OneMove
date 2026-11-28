@@ -35,7 +35,7 @@ const NativeMock: Record<string, Object> = {
   'calibrationStart': (gesture: string) => {
     return -1;
   },
-  'calibrationCapture': () => {
+  'calibrationCapture': (windowMs?: number) => {
     return { gesture: '', samplesCollected: 0, quality: 0, trackingOk: false };
   },
   'calibrationFinish': () => {

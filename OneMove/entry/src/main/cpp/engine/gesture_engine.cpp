@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <deque>
 #include <fstream>
@@ -147,6 +148,7 @@ public:
 
         float sig[kGestureCount] = {};
         if (r.faceFound) ComputeSignals(r.features, f.mirrored, sig);
+        UpdateCalibrationDisplay(r.faceFound, sig, f.timestampMs);
         calib_.Observe(f.timestampMs, r.faceFound, sig);
 
         if (calib_.Active()) {
@@ -199,10 +201,10 @@ public:
         return kOk;
     }
 
-    CalibrationSampleResult captureCalibrationSample() override
+    CalibrationSampleResult captureCalibrationSample(int32_t windowMs) override
     {
         CalibrationSampleResult out;
-        const CaptureResult c = calib_.Capture();
+        const CaptureResult c = calib_.Capture(windowMs);
         out.gesture = c.gesture;
         out.samplesCollected = c.samplesCollected;
         out.quality = c.quality;
@@ -283,6 +285,21 @@ public:
                       static_cast<double>(f.rollDeg), static_cast<double>(f.earA), static_cast<double>(f.earB),
                       static_cast<double>(f.mar), static_cast<double>(f.gazeH), static_cast<double>(f.gazeV));
         out += b;
+        {
+            // Estado de la calibracion en curso (para la pantalla guiada): gesto, reposo medido y senal actual suavizada.
+            const bool inGesture = calib_.InGesture();
+            const int cur = inGesture ? static_cast<int>(calib_.Current()) : -1;
+            std::snprintf(b, sizeof(b),
+                          "\"calibration\":{\"active\":%s,\"step\":\"%s\",\"hasRest\":%s,\"valid\":%s,"
+                          "\"signal\":%.4f,\"restMean\":%.4f,\"restStd\":%.4f},",
+                          calib_.Active() ? "true" : "false",
+                          calib_.InRest() ? "REST" : (inGesture ? GestureName(calib_.Current()) : ""),
+                          calib_.HasRest() ? "true" : "false", (calibFace_ && calibEmaValid_) ? "true" : "false",
+                          cur >= 0 ? static_cast<double>(calibEma_[cur]) : 0.0,
+                          cur >= 0 ? static_cast<double>(calib_.RestMean(calib_.Current())) : 0.0,
+                          cur >= 0 ? static_cast<double>(calib_.RestStd(calib_.Current())) : 0.0);
+            out += b;
+        }
         out += "\"gestures\":[";
         for (int i = 0; i < kGestureCount; ++i) {
             const Gesture g = static_cast<Gesture>(i);
@@ -406,6 +423,25 @@ private:
         vision_->ResetTracking();  // la orientacion de la imagen cambia: la region anterior ya no vale
     }
 
+    // Senal suavizada (EMA ~80 ms) de cada gesto SOLO para mostrarla en vivo durante la calibracion: mientras se calibra el
+    // tracker no se actualiza (no hay eventos), asi que su senal quedaria congelada.
+    void UpdateCalibrationDisplay(bool faceFound, const float sig[kGestureCount], int64_t ts)
+    {
+        calibFace_ = faceFound;
+        if (!faceFound) {
+            calibEmaValid_ = false;
+            return;
+        }
+        if (!calibEmaValid_ || ts - calibEmaTs_ > 500 || ts < calibEmaTs_) {
+            for (int i = 0; i < kGestureCount; ++i) calibEma_[i] = sig[i];
+        } else {
+            const float alpha = 1.0f - std::exp(-static_cast<float>(ts - calibEmaTs_) / 80.0f);
+            for (int i = 0; i < kGestureCount; ++i) calibEma_[i] += alpha * (sig[i] - calibEma_[i]);
+        }
+        calibEmaTs_ = ts;
+        calibEmaValid_ = true;
+    }
+
     // Metricas por ventana de ~2 s: FPS del motor (fotogramas procesados por segundo), % con cara, cuantas veces
     // hubo que usar el detector, cuantas se perdio el seguimiento y la presencia minima. Sirven para medir mejoras.
     struct WindowStats {
@@ -505,6 +541,10 @@ private:
     float lastFps_ = 0, lastAvgMs_ = 0;
     int lastFacePct_ = 0;
     std::deque<RecentEvent> recent_;
+    float calibEma_[kGestureCount] = {};
+    bool calibEmaValid_ = false;
+    bool calibFace_ = false;
+    int64_t calibEmaTs_ = 0;
     float minVoluntary_ = 0.35f;  // filtro conservador por defecto: un temblor o un gesto debil no debe perderse
 };
 

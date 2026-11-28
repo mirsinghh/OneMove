@@ -12,6 +12,10 @@ export function actionLabel(a: string): string {
       return 'Next';
     case Actions.PREVIOUS_ELEMENT:
       return 'Previous';
+    case Actions.MOVE_UP:
+      return 'Move up';
+    case Actions.MOVE_DOWN:
+      return 'Move down';
     case Actions.SELECT:
       return 'Select';
     case Actions.BACK:

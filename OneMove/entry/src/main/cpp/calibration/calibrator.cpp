@@ -81,18 +81,22 @@ int Calibrator::Start(const std::string &name)
     return 0;
 }
 
-CaptureResult Calibrator::Capture()
+CaptureResult Calibrator::Capture(int windowMs)
 {
     CaptureResult r;
     if (mode_ == Mode::None) return r;
     r.gesture = (mode_ == Mode::Rest) ? "REST" : GestureName(current_);
     r.trackingOk = !window_.empty() && window_.back().ok;
 
+    const int64_t cutoff = (windowMs > 0 && !window_.empty()) ? window_.back().ts - windowMs : INT64_MIN;
     std::vector<const Frame *> ok;
+    size_t considered = 0;
     for (const Frame &f : window_) {
+        if (f.ts < cutoff) continue;
+        ++considered;
         if (f.ok) ok.push_back(&f);
     }
-    const float tf = window_.empty() ? 0.0f : static_cast<float>(ok.size()) / static_cast<float>(window_.size());
+    const float tf = considered == 0 ? 0.0f : static_cast<float>(ok.size()) / static_cast<float>(considered);
     const int n = static_cast<int>(ok.size());
 
     if (mode_ == Mode::Rest) {
@@ -195,14 +199,18 @@ void Calibrator::Finish(const GestureParams current[kGestureCount], GestureParam
             }
             std::sort(deltas.begin(), deltas.end());
             std::sort(holds.begin(), holds.end());
-            const size_t m = deltas.size();
-            const float median = (m % 2 == 1) ? deltas[m / 2] : 0.5f * (deltas[m / 2 - 1] + deltas[m / 2]);
-            // Repetibilidad: la amplitud no puede pasar de 1,3x la repeticion MAS DEBIL. Una persona que a veces llega a 12
-            // grados y a veces a 2 no puede usar de forma fiable un umbral pensado para 12: o se fija al nivel de su peor
-            // repeticion, o (si eso ya no se separa del reposo) el gesto se desactiva.
-            const float delta = std::min(median, 1.3f * deltas.front());
             const float sd = HasRest() ? restStd_[i] : 0.0f;
             const float need = std::max(MinDelta(g), 3.0f * sd);
+            // Calibracion GRADUADA (100 % / 65 % / 35 % del movimiento de la persona): el umbral se fija a partir de la
+            // repeticion MAS DEBIL que si se separa del reposo (>= need), de modo que su movimiento ligero tambien lo active.
+            // Una repeticion que se queda corta se ignora (se cae al nivel siguiente); si ninguna llega, el gesto se desactiva.
+            float delta = 0.0f;
+            for (float d : deltas) {  // `deltas` va de menor a mayor: la primera valida es la mas debil
+                if (d >= need) {
+                    delta = d;
+                    break;
+                }
+            }
             if (delta >= need) {
                 p.enabled = true;  // calibrado con exito (los gestos que requieren calibracion arrancan desactivados)
                 p.baseline = base;

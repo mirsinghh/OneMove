@@ -231,11 +231,27 @@ void test_eyes_closed_hold_keeps_a_floor_above_a_blink()
     CHECK(s.out[EYES].holdMs >= 500);  // un parpadeo natural dura ~100-400 ms
 }
 
-void test_inconsistent_repetitions_disable_the_gesture()
+void test_a_repetition_that_does_not_separate_from_rest_is_ignored_not_fatal()
+{
+    // Calibracion graduada: la repeticion "ligera" puede quedarse corta. Se calibra con las que si se separan del reposo.
+    CalSetup s;
+    s.c.Start("HEAD_RIGHT");
+    const float amps[3] = {12.0f, 12.0f, 2.0f};
+    for (int rep = 0; rep < 3; ++rep) {
+        const float a = amps[rep];
+        FeedFn(&s.c, &s.t, 1500, H_R, s.rest, [a](int e) { return (e >= 300 && e < 1300) ? a : 0.0f; });
+        s.c.Capture();
+    }
+    s.c.Finish(s.cur, s.out);
+    CHECK(s.out[H_R].enabled);
+    CHECK(s.out[H_R].activationThreshold > 6.0f);  // el umbral sale de los 12, no del 2
+}
+
+void test_all_repetitions_below_the_minimum_disable_the_gesture()
 {
     CalSetup s;
     s.c.Start("HEAD_RIGHT");
-    const float amps[3] = {12.0f, 12.0f, 2.0f};  // la tercera apenas se mueve: la persona no lo repite de forma fiable
+    const float amps[3] = {3.0f, 2.0f, 2.0f};
     for (int rep = 0; rep < 3; ++rep) {
         const float a = amps[rep];
         FeedFn(&s.c, &s.t, 1500, H_R, s.rest, [a](int e) { return (e >= 300 && e < 1300) ? a : 0.0f; });
@@ -243,6 +259,52 @@ void test_inconsistent_repetitions_disable_the_gesture()
     }
     s.c.Finish(s.cur, s.out);
     CHECK(!s.out[H_R].enabled);
+}
+
+void test_capture_window_restricts_the_analysis_to_the_recent_frames()
+{
+    CalSetup s;
+    s.c.Start("HEAD_RIGHT");
+    // 0,7 s a 20 grados y luego 0,9 s a 7: con una ventana de 0,9 s solo cuenta lo ultimo.
+    FeedFn(&s.c, &s.t, 1650, H_R, s.rest, [](int e) { return e < 700 ? 20.0f : 7.0f; });
+    s.c.Capture(900);
+    s.c.Finish(s.cur, s.out);
+    CHECK(s.out[H_R].enabled);
+    CHECK(s.out[H_R].activationThreshold < 6.0f);  // ~0,55 x 7; con 20 habria salido ~11
+}
+
+void test_graded_calibration_sets_the_threshold_below_the_lightest_capture()
+{
+    // 100 %, 65 % y 35 % del movimiento de la persona (aqui 20, 13 y 7 grados): el umbral debe dejar pasar el ligero.
+    CalSetup s;
+    s.c.Start("HEAD_RIGHT");
+    const float amps[3] = {20.0f, 13.0f, 7.0f};
+    for (int rep = 0; rep < 3; ++rep) {
+        const float a = amps[rep];
+        FeedFn(&s.c, &s.t, 1300, H_R, s.rest, [a](int e) { return e >= 300 ? a : 0.0f; });
+        s.c.Capture(900);
+    }
+    s.c.Finish(s.cur, s.out);
+    CHECK(s.out[H_R].enabled);
+    CHECK(s.out[H_R].activationThreshold < 7.0f);   // el movimiento ligero (7) lo activa
+    CHECK(s.out[H_R].activationThreshold > 2.0f);   // pero sigue por encima del reposo
+    CHECK(s.out[H_R].releaseThreshold < s.out[H_R].activationThreshold);
+}
+
+void test_graded_calibration_falls_back_when_the_lightest_capture_is_too_small()
+{
+    CalSetup s;
+    s.c.Start("HEAD_RIGHT");
+    const float amps[3] = {20.0f, 13.0f, 3.0f};  // el 35 % (3 grados) no se separa del reposo (minimo 6)
+    for (int rep = 0; rep < 3; ++rep) {
+        const float a = amps[rep];
+        FeedFn(&s.c, &s.t, 1300, H_R, s.rest, [a](int e) { return e >= 300 ? a : 0.0f; });
+        s.c.Capture(900);
+    }
+    s.c.Finish(s.cur, s.out);
+    CHECK(s.out[H_R].enabled);
+    CHECK(s.out[H_R].activationThreshold > 6.0f);   // se calibra con el 65 % (13): ~7
+    CHECK(s.out[H_R].activationThreshold < 9.0f);
 }
 
 void test_slightly_varying_repetitions_still_calibrate_below_the_weakest()
@@ -370,7 +432,11 @@ int main()
     RUN(test_hold_time_is_reduced_for_a_person_who_can_only_hold_briefly);
     RUN(test_hold_time_is_never_raised_above_the_template);
     RUN(test_eyes_closed_hold_keeps_a_floor_above_a_blink);
-    RUN(test_inconsistent_repetitions_disable_the_gesture);
+    RUN(test_a_repetition_that_does_not_separate_from_rest_is_ignored_not_fatal);
+    RUN(test_all_repetitions_below_the_minimum_disable_the_gesture);
+    RUN(test_capture_window_restricts_the_analysis_to_the_recent_frames);
+    RUN(test_graded_calibration_sets_the_threshold_below_the_lightest_capture);
+    RUN(test_graded_calibration_falls_back_when_the_lightest_capture_is_too_small);
     RUN(test_slightly_varying_repetitions_still_calibrate_below_the_weakest);
     RUN(test_activation_keeps_a_margin_over_the_noise_at_rest);
     RUN(test_unknown_gesture_start_fails);

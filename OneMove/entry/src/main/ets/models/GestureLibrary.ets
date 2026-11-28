@@ -200,7 +200,7 @@ export const GESTURE_LIBRARY: GestureDef[] = [
     label: 'Look left',
     instruction: 'Move only the eyes to the left, without turning the head.',
     suitedFor: 'Very limited movement; needs a reliable gaze estimate.',
-    engine: 'pending', // switched off in the app for now (not offered): too noisy to be reliable
+    engine: 'available', // eyes-only left / right (head still); calibrate before use
     needsCalibration: true,
     holdMs: 400,
     cooldownMs: 800,
@@ -213,7 +213,7 @@ export const GESTURE_LIBRARY: GestureDef[] = [
     label: 'Look right',
     instruction: 'Move only the eyes to the right, without turning the head.',
     suitedFor: 'Very limited movement; needs a reliable gaze estimate.',
-    engine: 'pending', // switched off in the app for now (not offered): too noisy to be reliable
+    engine: 'available', // eyes-only left / right (head still); calibrate before use
     needsCalibration: true,
     holdMs: 400,
     cooldownMs: 800,

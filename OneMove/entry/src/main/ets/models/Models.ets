@@ -24,6 +24,9 @@ export class Gestures {
 export class Actions {
   static readonly NEXT_ELEMENT: string = 'NEXT_ELEMENT';
   static readonly PREVIOUS_ELEMENT: string = 'PREVIOUS_ELEMENT';
+  /** Move the focus one row up / down in the 3x3 grid (needs Direct navigation). */
+  static readonly MOVE_UP: string = 'MOVE_UP';
+  static readonly MOVE_DOWN: string = 'MOVE_DOWN';
   static readonly SELECT: string = 'SELECT';
   static readonly BACK: string = 'BACK';
   static readonly PAUSE_RECOGNITION: string = 'PAUSE_RECOGNITION';

@@ -1,4 +1,12 @@
 import { ActionBinding, GestureConfig, GestureEvent, UserProfile } from '../models/Models';
+import { gestureBus } from '../services/GestureBus';
+
+/**
+ * The real engine already spaces its events (its own cooldown, and at least 0.4 s between repeats of a head gesture),
+ * so here only a very short window removes accidental double delivery. Applying the template's 600-1200 ms cooldown on
+ * top would swallow quick repeats such as two nods to the right in a row. The Mock Engine keeps the full cooldown.
+ */
+const ENGINE_DEDUP_MS = 300;
 
 /** Gestures a profile actually uses (pure function so UI bindings re-evaluate on profile change). */
 export function enabledGesturesOf(profile: UserProfile): string[] {
@@ -32,7 +40,8 @@ export class ActionMapper {
       return undefined;
     }
     const last = this.lastFired.get(e.gesture) ?? 0;
-    if (e.timestampMs - last < config.cooldownMs) {
+    const window = gestureBus.isSimulated() ? config.cooldownMs : Math.min(config.cooldownMs, ENGINE_DEDUP_MS);
+    if (e.timestampMs - last < window) {
       return undefined;
     }
     this.lastFired.set(e.gesture, e.timestampMs);

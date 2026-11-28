@@ -67,9 +67,17 @@ movimiento natural (hablar, masticar, bostezar, mirar alrededor, temblor). Es un
 
 Solo se activan si ambos ejes pasan el umbral; mientras una diagonal esta en curso, los gestos de eje que la componen no disparan aparte.
 
-## Estado en la app (2026-11-28, tras las pruebas en el móvil)
-Las diagonales de la cabeza y la mirada (`GAZE_LEFT/RIGHT/UP`) están en `engine: 'pending'` en `GestureLibrary.ets`: el motor las sigue
-calculando, pero la app no las ofrece (ni en el editor de perfiles, ni en la calibración, ni en Camera diagnostics). Motivo: en las pruebas
-con una persona sus señales eran demasiado ruidosas y, cuando estaban activas, contaban como "otro movimiento" en el filtro voluntario.
-Para reactivarlas basta cambiar `pending` por `available`. Siguen disponibles: ojos cerrados, giro izquierda/derecha, arriba/abajo, boca
-abierta y guiños (experimentales).
+## Estado en la app (2026-11-28, actualizado)
+- **Ofrecidos** (`engine: 'available'` en `GestureLibrary.ets`): ojos cerrados, giro izquierda/derecha, arriba/abajo, boca abierta, guiños
+  (experimentales) y **mirada izquierda/derecha** (`GAZE_LEFT/RIGHT`, solo ojos con la cabeza quieta; requieren calibrar).
+- **Ocultos** (`engine: 'pending'`): las cuatro diagonales de la cabeza y `GAZE_UP`. El motor sigue calculando sus señales, pero la app no
+  los ofrece (ni en el editor de perfiles, ni en la calibración, ni en Camera diagnostics). Motivo: en las pruebas con una persona sus
+  señales eran demasiado ruidosas y, cuando estaban activas, contaban como "otro movimiento" en el filtro voluntario. Para reactivarlos
+  basta cambiar `pending` por `available`.
+- La mirada izquierda/derecha se ocultó antes por error de interpretación y se volvió a ofrecer a petición del equipo.
+
+## Acciones de navegación
+`SELECT`, `NEXT_ELEMENT`, `PREVIOUS_ELEMENT`, **`MOVE_UP`**, **`MOVE_DOWN`** (subir / bajar una fila de la cuadrícula 3x3, con vuelta al
+llegar al borde; en la confirmación de dos opciones solo cambian de opción; solo en navegación directa), `BACK`, `PAUSE_RECOGNITION`,
+`RESUME_RECOGNITION`. Ningun perfil por defecto las usa: se ligan desde el editor (p. ej. cabeza arriba -> `MOVE_UP`, cabeza abajo ->
+`MOVE_DOWN`; ambos gestos necesitan calibración).

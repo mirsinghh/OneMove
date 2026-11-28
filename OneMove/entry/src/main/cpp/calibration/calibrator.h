@@ -36,8 +36,13 @@ public:
 
     // `name` = "REST" o un gesto conocido. Devuelve 0, o -4 si el gesto no se conoce.
     int Start(const std::string &name);
-    CaptureResult Capture();
+    // `windowMs` > 0 limita el analisis a los ultimos windowMs ms (calibracion graduada: solo la meseta mantenida, sin el
+    // movimiento anterior); 0 = toda la ventana (kWindowMs).
+    CaptureResult Capture(int windowMs = 0);
     bool Active() const { return mode_ != Mode::None; }
+    bool InRest() const { return mode_ == Mode::Rest; }
+    bool InGesture() const { return mode_ == Mode::Gesture; }
+    Gesture Current() const { return current_; }
 
     // Calcula los parametros calibrados a partir de `current`. No modifica `current`. Termina la sesion.
     void Finish(const GestureParams current[kGestureCount], GestureParams out[kGestureCount]);

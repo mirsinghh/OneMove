@@ -24,7 +24,7 @@ bool EngineHostActive();
 // Calibration and profile (thin, locked wrappers over IGestureEngine). They return kErrNotInitialized,
 // an empty result or "" when no engine is running.
 int32_t EngineHostStartCalibration(const std::string &gesture); // "REST" or a gesture name
-CalibrationSampleResult EngineHostCaptureSample();
+CalibrationSampleResult EngineHostCaptureSample(int32_t windowMs = 0);
 std::string EngineHostFinishCalibration(); // CalibrationProfile JSON, "" on error
 std::string EngineHostGetProfile();
 int32_t EngineHostSetProfile(const std::string &profileJson);
