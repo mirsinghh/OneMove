@@ -15,6 +15,9 @@ const KEY_PAIR_CODE = 'pairingCode';
 const KEY_TARGET_HOST = 'caregiverTargetHost';
 const KEY_TARGET_CODE = 'caregiverTargetCode';
 const KEY_PUSH_TOKENS = 'pushTokens';
+const KEY_NIGHT_ON = 'nightModeOn';
+const KEY_NIGHT_FROM = 'nightFrom';
+const KEY_NIGHT_TO = 'nightTo';
 const KEY_RELAY_URL = 'pushRelayUrl';
 const KEY_RELAY_KEY = 'pushRelayKey';
 // Legacy keys (profiles and calibrations used to live in Preferences; migrated to files on first run).
@@ -50,6 +53,9 @@ export class ProfileService {
   private pushTokens: string[] = [];
   private relayUrl: string = '';
   private relayKey: string = '';
+  private nightOn: boolean = true;
+  private nightFrom: number = 22;
+  private nightTo: number = 7;
 
   init(context: common.Context): void {
     this.profileFiles.init(context.filesDir, 'profiles');
@@ -70,6 +76,9 @@ export class ProfileService {
       this.targetCode = this.store.getSync(KEY_TARGET_CODE, '') as string;
       this.relayUrl = this.store.getSync(KEY_RELAY_URL, '') as string;
       this.relayKey = this.store.getSync(KEY_RELAY_KEY, '') as string;
+      this.nightOn = this.store.getSync(KEY_NIGHT_ON, true) as boolean;
+      this.nightFrom = this.store.getSync(KEY_NIGHT_FROM, 22) as number;
+      this.nightTo = this.store.getSync(KEY_NIGHT_TO, 7) as number;
       try {
         const tokens = JSON.parse(this.store.getSync(KEY_PUSH_TOKENS, '[]') as string) as string[];
         this.pushTokens = Array.isArray(tokens) ? tokens.filter((t: string) => typeof t === 'string') : [];
@@ -356,8 +365,40 @@ export class ProfileService {
     this.save(KEY_TARGET_CODE, code);
   }
 
-  // ---- Push notifications (patient device) ----
+  // ---- Night mode (patient screen): very dim and slower camera during sleeping hours ----
 
+  isNightModeOn(): boolean {
+    return this.nightOn;
+  }
+
+  getNightFrom(): number {
+    return this.nightFrom;
+  }
+
+  getNightTo(): number {
+    return this.nightTo;
+  }
+
+  setNightMode(on: boolean, from: number, to: number): void {
+    this.nightOn = on;
+    this.nightFrom = ((from % 24) + 24) % 24;
+    this.nightTo = ((to % 24) + 24) % 24;
+    this.save(KEY_NIGHT_ON, on);
+    this.save(KEY_NIGHT_FROM, this.nightFrom);
+    this.save(KEY_NIGHT_TO, this.nightTo);
+  }
+
+  /** True inside the night window (e.g. 22:00-07:00, which wraps past midnight). */
+  isNight(now: Date = new Date()): boolean {
+    if (!this.nightOn || this.nightFrom === this.nightTo) {
+      return false;
+    }
+    const h = now.getHours();
+    return this.nightFrom < this.nightTo ? (h >= this.nightFrom && h < this.nightTo) :
+      (h >= this.nightFrom || h < this.nightTo);
+  }
+
+  // ---- Push notifications (patient device) ----
   /** Push tokens of caregiver phones that paired over CareLink (newest first, max 5). */
   getPushTokens(): string[] {
     return this.pushTokens.slice();

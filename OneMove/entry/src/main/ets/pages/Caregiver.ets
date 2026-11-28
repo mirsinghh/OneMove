@@ -30,6 +30,9 @@ struct Caregiver {
   @State pushPhones: number = profileService.getPushTokens().length;
   @State pushSending: boolean = false;
   @State pushResult: string = '';
+  @State nightOn: boolean = profileService.isNightModeOn();
+  @State nightFrom: number = profileService.getNightFrom();
+  @State nightTo: number = profileService.getNightTo();
   private unsubscribeClients: (() => void) | undefined = undefined;
 
   aboutToAppear(): void {
@@ -633,8 +636,55 @@ struct Caregiver {
           .border({ width: 1, color: Palette.BORDER })
           .clip(true)
 
-          // What this phone is for (patient / caregiver), with one clear way to change it.
-          this.sectionTitle('THIS PHONE')
+          // Night mode: the patient screen goes very dim during sleeping hours.
+          this.sectionTitle('NIGHT MODE')
+          Column({ space: 12 }) {
+            Row({ space: 12 }) {
+              Column({ space: 2 }) {
+                Text('Dim the screen at night')
+                  .fontSize(15)
+                  .fontColor(Palette.TEXT)
+                Text('While the person sleeps: barely lit and a slower camera. A gesture lights it for 30 s.')
+                  .fontSize(12)
+                  .fontColor(Palette.MUTED)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.nightOn })
+                .selectedColor(Palette.INK)
+                .onChange((on: boolean) => {
+                  this.nightOn = on;
+                  profileService.setNightMode(on, this.nightFrom, this.nightTo);
+                })
+            }
+            .width('100%')
+            if (this.nightOn) {
+              Row({ space: 12 }) {
+                HourStepper({
+                  label: 'From', hour: this.nightFrom, onHour: (h: number) => {
+                    this.nightFrom = h;
+                    profileService.setNightMode(this.nightOn, h, this.nightTo);
+                  }
+                })
+                  .layoutWeight(1)
+                HourStepper({
+                  label: 'To', hour: this.nightTo, onHour: (h: number) => {
+                    this.nightTo = h;
+                    profileService.setNightMode(this.nightOn, this.nightFrom, h);
+                  }
+                })
+                  .layoutWeight(1)
+              }
+              .width('100%')
+            }
+          }
+          .width('100%')
+          .padding(16)
+          .backgroundColor(Palette.SURFACE)
+          .borderRadius(16)
+          .border({ width: 1, color: Palette.BORDER })
+
+          // What this phone is for (patient / caregiver), with one clear way to change it.          this.sectionTitle('THIS PHONE')
           Row({ space: 12 }) {
             Column() {
               Image(iconFor('person'))
@@ -710,5 +760,44 @@ struct Caregiver {
     .width('100%')
     .height('100%')
     .backgroundColor(Palette.BG)
+  }
+}
+/** "From 22:00" with − / + buttons, one hour per tap (wraps around midnight). */
+@Component
+struct HourStepper {
+  @Prop label: string = '';
+  @Prop hour: number = 0;
+  onHour: (h: number) => void = () => {
+  };
+
+  @Builder
+  stepButton(text: string, delta: number) {
+    Text(text)
+      .fontSize(18)
+      .fontColor(Palette.TEXT)
+      .textAlign(TextAlign.Center)
+      .width(36)
+      .height(36)
+      .borderRadius(18)
+      .border({ width: 1, color: Palette.BORDER })
+      .onClick(() => this.onHour((this.hour + delta + 24) % 24))
+  }
+
+  build() {
+    Column({ space: 6 }) {
+      Text(this.label.toUpperCase())
+        .fontSize(10)
+        .letterSpacing(1.2)
+        .fontColor(Palette.FAINT)
+      Row({ space: 10 }) {
+        this.stepButton('−', -1)
+        Text(`${this.hour.toString().padStart(2, '0')}:00`)
+          .fontSize(18)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.TEXT)
+        this.stepButton('+', 1)
+      }
+    }
+    .alignItems(HorizontalAlign.Start)
   }
 }
