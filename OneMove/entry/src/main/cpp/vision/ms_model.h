@@ -32,7 +32,7 @@ public:
     MsModel &operator=(const MsModel &) = delete;
 
     // Construye el modelo desde un buffer .ms. El buffer puede liberarse al volver.
-    bool LoadFromBuffer(const void *data, size_t size, int threadNum, std::string *error);
+    bool LoadFromBuffer(const void *data, size_t size, int threadNum, std::string *error, bool fp16 = false);
 
     std::vector<TensorInfo> InputInfos() const;
     // Salidas: validas tras Run() (o tras la carga, segun el modelo).

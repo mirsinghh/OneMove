@@ -15,7 +15,9 @@
 // Prueba de VIDEO en vivo (grupo 1). Carga los dos modelos UNA vez y procesa un fotograma de camara
 // por llamada: conversion a RGBA con rotacion/espejo -> detector -> ROI alineado -> landmarks -> rasgos.
 // NO es la API final (processFrame del contrato): es el banco de pruebas para medir FPS y latencia.
-// Sin seguimiento: el detector se ejecuta en cada fotograma. No se guarda ninguna imagen.
+// Con seguimiento: mientras los landmarks confirman el rostro, la region del fotograma siguiente sale de los
+// landmarks del anterior y NO se ejecuta el detector (ahorra su tiempo). Si la presencia baja, se vuelve al
+// detector en ese mismo fotograma. No se guarda ninguna imagen.
 
 namespace motionaccess {
 
@@ -62,12 +64,21 @@ public:
                          std::string *error);
     // `mirror` de la trama se pasa tambien a ClassifyInstant (HEAD_LEFT/RIGHT desde el punto de vista del usuario).
     LiveResult Process(const LiveFrame &frame);
+    // Olvida el seguimiento (la siguiente llamada vuelve a usar el detector). Hay que llamarlo si cambia la
+    // orientacion/rotacion con la que se entregan los fotogramas.
+    void ResetTracking() { tracking_ = false; }
 
 private:
+    // Detector de caras. false con res->ok == true = no hay rostro; false con res->ok == false = error.
+    bool DetectFace(const uint8_t *rgba, int W, int H, int stride, const SrcRect &letterbox, RotatedRect *roi,
+                    LiveResult *res, std::string *err);
+
     MsModel detector_, landmarks_;
     std::vector<Anchor> anchors_;
     std::vector<uint8_t> rgba_;  // fotograma vertical convertido
     int rgbaW_ = 0, rgbaH_ = 0;
+    bool tracking_ = false;  // trackRoi_ es valida (sale de los landmarks del fotograma anterior)
+    RotatedRect trackRoi_;
 };
 
 }  // namespace motionaccess

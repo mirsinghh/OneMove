@@ -32,6 +32,10 @@ add_library(entry SHARED
     # Grupo 2 (camara): ImageReceiver nativo -> hilo de trabajo
     camera/frame_pipeline.cpp)
 
+# El perfil debug de DevEco compila con -O0: la conversion de imagen y el preprocesado propios van ~3-5x mas
+# lentos. Se fuerza -O2 tambien en debug (el flag del target va despues de los de CMAKE_CXX_FLAGS_DEBUG).
+target_compile_options(entry PRIVATE -O2)
+
 target_link_libraries(entry PUBLIC
     libace_napi.z.so
     libhilog_ndk.z.so

@@ -15,6 +15,8 @@ constexpr int kWorkMaxSide = 640;          // lado mayor del fotograma de trabaj
 constexpr float kMinFaceScore = 0.5f;      // igual que la prueba estatica
 constexpr float kNmsIouThreshold = 0.3f;   // igual que la prueba estatica (no verificado en las fuentes leidas)
 constexpr float kRoiScale = 1.5f;
+constexpr int kModelThreads = 2;  // medido en el telefono: 4 hilos va PEOR (compiten con la camara y la vista previa)
+constexpr bool kModelFp16 = false;  // FP16 en CPU no dio mejora clara en el telefono (landmarks ~25-30 ms igual)
 
 using Clock = std::chrono::steady_clock;
 
@@ -149,10 +151,10 @@ bool LiveEngine::Init(NativeResourceManager *mgr, std::string *error)
     }
     std::vector<uint8_t> bytes;
     if (!ReadRawFile(mgr, "models/face_detector.ms", &bytes, error)) return false;
-    if (!detector_.LoadFromBuffer(bytes.data(), bytes.size(), 2, error)) return false;
+    if (!detector_.LoadFromBuffer(bytes.data(), bytes.size(), kModelThreads, error, kModelFp16)) return false;
     bytes.clear();
     if (!ReadRawFile(mgr, "models/face_landmarks_detector.ms", &bytes, error)) return false;
-    if (!landmarks_.LoadFromBuffer(bytes.data(), bytes.size(), 2, error)) return false;
+    if (!landmarks_.LoadFromBuffer(bytes.data(), bytes.size(), kModelThreads, error, kModelFp16)) return false;
     anchors_ = GenerateFaceAnchors();
     return true;
 }
@@ -164,9 +166,86 @@ bool LiveEngine::InitFromBuffers(const std::vector<uint8_t> &detector, const std
         *error = "modelo vacio";
         return false;
     }
-    if (!detector_.LoadFromBuffer(detector.data(), detector.size(), 2, error)) return false;
-    if (!landmarks_.LoadFromBuffer(landmarks.data(), landmarks.size(), 2, error)) return false;
+    if (!detector_.LoadFromBuffer(detector.data(), detector.size(), kModelThreads, error, kModelFp16)) return false;
+    if (!landmarks_.LoadFromBuffer(landmarks.data(), landmarks.size(), kModelThreads, error, kModelFp16)) return false;
     anchors_ = GenerateFaceAnchors();
+    return true;
+}
+
+namespace {
+
+// Region de seguimiento del fotograma siguiente a partir de los landmarks de este (en pixeles de la imagen
+// vertical): rotacion de la linea de los ojos (33 -> 263, igual que el ROI del detector), recuadro de todos los
+// puntos en ese sistema girado y lado = lado largo x kTrackScale (cuadrado, como MediaPipe). false si la region
+// no es plausible (entonces se vuelve al detector).
+bool NextTrackRoi(const float *img, int W, int H, RotatedRect *out)
+{
+    constexpr float kTrackScale = 1.5f;
+    const float ax = img[lm::kEyeAOuter * 3], ay = img[lm::kEyeAOuter * 3 + 1];
+    const float bx = img[lm::kEyeBOuter * 3], by = img[lm::kEyeBOuter * 3 + 1];
+    const float rot = std::atan2(by - ay, bx - ax);
+    const float c = std::cos(rot), s = std::sin(rot);
+    float umin = 1e30f, umax = -1e30f, vmin = 1e30f, vmax = -1e30f;
+    for (int i = 0; i < kLandmarkCount; ++i) {
+        const float dx = img[i * 3] - ax, dy = img[i * 3 + 1] - ay;
+        const float u = dx * c + dy * s;
+        const float v = -dx * s + dy * c;
+        umin = std::min(umin, u);
+        umax = std::max(umax, u);
+        vmin = std::min(vmin, v);
+        vmax = std::max(vmax, v);
+    }
+    const float side = std::max(umax - umin, vmax - vmin) * kTrackScale;
+    const float uc = (umin + umax) / 2.0f, vc = (vmin + vmax) / 2.0f;
+    out->cx = ax + uc * c - vc * s;
+    out->cy = ay + uc * s + vc * c;
+    out->w = side;
+    out->h = side;
+    out->rotation = rot;
+    const float maxSide = 1.2f * static_cast<float>(std::max(W, H));
+    return std::isfinite(side) && side > 24.0f && side < maxSide && out->cx > 0 && out->cx < W && out->cy > 0 &&
+           out->cy < H;
+}
+
+}  // namespace
+
+bool LiveEngine::DetectFace(const uint8_t *rgba, int W, int H, int stride, const SrcRect &letterbox,
+                            RotatedRect *roi, LiveResult *res, std::string *err)
+{
+    float *detIn = static_cast<float *>(detector_.MutableInput(0));
+    if (detIn == nullptr) {
+        res->ok = false;
+        res->status = "ERROR detector: entrada nula";
+        return false;
+    }
+    const auto t = Clock::now();
+    RgbaRectToTensor(rgba, W, H, stride, letterbox, kDetectorInput, kDetectorInput, 127.5f, 1.0f / 127.5f, detIn);
+    if (!detector_.Run(err)) {
+        res->ok = false;
+        res->status = "ERROR detector run: " + *err;
+        return false;
+    }
+    res->detectMs = MsSince(t);
+
+    int regIdx = -1, clsIdx = -1;
+    const std::vector<TensorInfo> outs = detector_.OutputInfos();
+    for (size_t i = 0; i < outs.size(); ++i) {
+        if (outs[i].elementNum == kDetectorAnchors * 16) regIdx = static_cast<int>(i);
+        if (outs[i].elementNum == kDetectorAnchors) clsIdx = static_cast<int>(i);
+    }
+    if (regIdx < 0 || clsIdx < 0) {
+        res->ok = false;
+        res->status = "ERROR detector: salidas inesperadas";
+        return false;
+    }
+    FaceDetection face;
+    if (!DecodeBestFace(static_cast<const float *>(detector_.Output(regIdx)),
+                        static_cast<const float *>(detector_.Output(clsIdx)), anchors_, kMinFaceScore,
+                        kNmsIouThreshold, &face)) {
+        return false;
+    }
+    res->faceScore = face.score;
+    *roi = FaceRoiFromDetection(face, letterbox, kRoiScale);
     return true;
 }
 
@@ -186,84 +265,77 @@ LiveResult LiveEngine::Process(const LiveFrame &frame)
     const int W = rgbaW_, H = rgbaH_, stride = rgbaW_ * 4;
     const uint8_t *rgba = rgba_.data();
 
-    // ---- Detector ----
+    // ---- Region de la cara: seguimiento (landmarks del fotograma anterior) o detector ----
     const int side = std::max(W, H);
     const SrcRect letterbox{(W - side) / 2.0f, (H - side) / 2.0f, static_cast<float>(side), static_cast<float>(side)};
-    float *detIn = static_cast<float *>(detector_.MutableInput(0));
-    if (detIn == nullptr) {
-        res.ok = false;
-        res.status = "ERROR detector: entrada nula";
-        return res;
-    }
-    t = Clock::now();
-    RgbaRectToTensor(rgba, W, H, stride, letterbox, kDetectorInput, kDetectorInput, 127.5f, 1.0f / 127.5f, detIn);
-    if (!detector_.Run(&err)) {
-        res.ok = false;
-        res.status = "ERROR detector run: " + err;
-        return res;
-    }
-    res.detectMs = MsSince(t);
-
-    int regIdx = -1, clsIdx = -1;
-    {
-        const std::vector<TensorInfo> outs = detector_.OutputInfos();
-        for (size_t i = 0; i < outs.size(); ++i) {
-            if (outs[i].elementNum == kDetectorAnchors * 16) regIdx = static_cast<int>(i);
-            if (outs[i].elementNum == kDetectorAnchors) clsIdx = static_cast<int>(i);
-        }
-    }
-    if (regIdx < 0 || clsIdx < 0) {
-        res.ok = false;
-        res.status = "ERROR detector: salidas inesperadas";
-        return res;
-    }
-    FaceDetection face;
-    if (!DecodeBestFace(static_cast<const float *>(detector_.Output(regIdx)),
-                        static_cast<const float *>(detector_.Output(clsIdx)), anchors_, kMinFaceScore,
-                        kNmsIouThreshold, &face)) {
-        res.status = "sin rostro";
-        if (frame.wantOverlay) {
-            res.overlayRgba = rgba_;
-            res.overlayWidth = W;
-            res.overlayHeight = H;
-        }
-        res.totalMs = MsSince(t0);
-        return res;
-    }
-    res.faceScore = face.score;
-
-    // ---- ROI alineado y landmarks ----
-    const RotatedRect roi = FaceRoiFromDetection(face, letterbox, kRoiScale);
     float *lmkIn = static_cast<float *>(landmarks_.MutableInput(0));
     if (lmkIn == nullptr) {
         res.ok = false;
         res.status = "ERROR landmarks: entrada nula";
         return res;
     }
-    t = Clock::now();
-    RgbaRotatedRectToTensor(rgba, W, H, stride, roi, kLandmarkInput, kLandmarkInput, 0.0f, 1.0f / 255.0f, lmkIn);
-    if (!landmarks_.Run(&err)) {
-        res.ok = false;
-        res.status = "ERROR landmarks run: " + err;
-        return res;
-    }
-    res.landmarkMs = MsSince(t);
 
+    RotatedRect roi;
+    bool usedTracking = false;
     int ptsIdx = -1;
     std::vector<int> scalarIdx;
-    {
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        if (tracking_) {
+            roi = trackRoi_;
+            usedTracking = true;
+        } else {
+            usedTracking = false;
+            if (!DetectFace(rgba, W, H, stride, letterbox, &roi, &res, &err)) {
+                if (!res.ok) return res;  // error de entrada
+                res.status = "sin rostro";
+                if (frame.wantOverlay) {
+                    res.overlayRgba = rgba_;
+                    res.overlayWidth = W;
+                    res.overlayHeight = H;
+                }
+                res.totalMs = MsSince(t0);
+                return res;
+            }
+        }
+
+        t = Clock::now();
+        RgbaRotatedRectToTensor(rgba, W, H, stride, roi, kLandmarkInput, kLandmarkInput, 0.0f, 1.0f / 255.0f, lmkIn);
+        if (!landmarks_.Run(&err)) {
+            tracking_ = false;
+            res.ok = false;
+            res.status = "ERROR landmarks run: " + err;
+            return res;
+        }
+        res.landmarkMs = MsSince(t);
+
+        ptsIdx = -1;
+        scalarIdx.clear();
         const std::vector<TensorInfo> lo = landmarks_.OutputInfos();
         for (size_t i = 0; i < lo.size(); ++i) {
             if (lo[i].elementNum == kLandmarkCount * 3) ptsIdx = static_cast<int>(i);
             else if (lo[i].elementNum == 1) scalarIdx.push_back(static_cast<int>(i));
         }
+        if (ptsIdx < 0 || scalarIdx.empty()) {
+            tracking_ = false;
+            res.ok = false;
+            res.status = "ERROR landmarks: salidas inesperadas";
+            return res;
+        }
+        res.presence = Sigmoid(*static_cast<const float *>(landmarks_.Output(scalarIdx[0])));
+        if (res.presence >= kMinFaceScore) break;
+        // El seguimiento perdio la cara: se reintenta ahora mismo con el detector.
+        tracking_ = false;
+        if (!usedTracking) {
+            if (frame.wantOverlay) {
+                res.overlayRgba = rgba_;
+                res.overlayWidth = W;
+                res.overlayHeight = H;
+            }
+            res.status = "presencia baja";
+            res.totalMs = MsSince(t0);
+            return res;
+        }
     }
-    if (ptsIdx < 0 || scalarIdx.empty()) {
-        res.ok = false;
-        res.status = "ERROR landmarks: salidas inesperadas";
-        return res;
-    }
-    res.presence = Sigmoid(*static_cast<const float *>(landmarks_.Output(scalarIdx[0])));
     if (frame.wantOverlay) {
         res.overlayRgba = rgba_;
         res.overlayWidth = W;
@@ -277,6 +349,7 @@ LiveResult LiveEngine::Process(const LiveFrame &frame)
 
     std::vector<float> img(kLandmarkCount * 3);
     ProjectLandmarksToImage(static_cast<const float *>(landmarks_.Output(ptsIdx)), roi, img.data());
+    tracking_ = NextTrackRoi(img.data(), W, H, &trackRoi_);
     res.faceFound = true;
     res.status = "OK";
     ComputeFaceFeatures(img.data(), &res.features);

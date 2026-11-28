@@ -48,27 +48,28 @@ const ANNA: UserProfile = {
 };
 
 /**
- * Weak left side after a stroke: head left/right navigates, the right (strong) eye winks to select.
+ * Weak left side after a stroke: head left/right navigates, a long eye closure selects (a one-eye wink was
+ * tried first but is not reliable enough, and the engine does not detect it yet).
  * layoutSide 'right' keeps options away from a neglected left visual field (hemispatial neglect).
  */
 const LEO: UserProfile = {
   schemaVersion: SCHEMA_VERSION,
   id: 'leo',
   name: 'Leo',
-  template: 'Head + right-eye wink · direct navigation · layout shifted right for left-side neglect',
+  template: 'Head left/right + long eye closure · direct navigation · layout shifted right for left-side neglect',
   calibration: {
     schemaVersion: SCHEMA_VERSION,
     profileId: 'leo',
     gestures: [
       gesture(Gestures.HEAD_LEFT, 300, 600),
       gesture(Gestures.HEAD_RIGHT, 300, 600),
-      gesture(Gestures.WINK_RIGHT, 500, 1000)
+      gesture(Gestures.EYES_CLOSED, 800, 1200)
     ]
   },
   bindings: [
     bind(Gestures.HEAD_LEFT, Actions.PREVIOUS_ELEMENT),
     bind(Gestures.HEAD_RIGHT, Actions.NEXT_ELEMENT),
-    bind(Gestures.WINK_RIGHT, Actions.SELECT)
+    bind(Gestures.EYES_CLOSED, Actions.SELECT)
   ],
   navigationMode: NavigationModes.DIRECT,
   scanIntervalMs: 2000,

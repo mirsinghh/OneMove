@@ -13,7 +13,7 @@ MsModel::~MsModel()
     }
 }
 
-bool MsModel::LoadFromBuffer(const void *data, size_t size, int threadNum, std::string *error)
+bool MsModel::LoadFromBuffer(const void *data, size_t size, int threadNum, std::string *error, bool fp16)
 {
     if (data == nullptr || size == 0) {
         if (error) *error = "buffer de modelo vacio";
@@ -37,7 +37,7 @@ bool MsModel::LoadFromBuffer(const void *data, size_t size, int threadNum, std::
         if (error) *error = "OH_AI_DeviceInfoCreate(CPU) devolvio null";
         return false;
     }
-    OH_AI_DeviceInfoSetEnableFP16(cpu, false);
+    OH_AI_DeviceInfoSetEnableFP16(cpu, fp16);
     OH_AI_ContextAddDeviceInfo(context_, cpu);  // el contexto pasa a ser propietario del device info
 
     model_ = OH_AI_ModelCreate();

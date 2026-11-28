@@ -121,6 +121,7 @@ public:
         } else if (++noFaceFrames_ >= 6) {
             noFaceFrames_ = 0;
             rotationHint_ = (rotationHint_ + 90) % 360;
+            vision_->ResetTracking();  // la orientacion de la imagen cambia: la region anterior ya no vale
         }
 
         FrameObservation obs;
