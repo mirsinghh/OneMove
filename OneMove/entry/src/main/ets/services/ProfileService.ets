@@ -22,7 +22,7 @@ export type DeviceRole = 'patient' | 'caregiver';
 export class ProfileService {
   private store: preferences.Preferences | undefined = undefined;
   private activeId: string = DEFAULT_PROFILES[0].id;
-  private showMock: boolean = true;
+  private showMock: boolean = false;
   private role: DeviceRole = 'patient';
   private pairingCode: string = '';
   private targetHost: string = '';
@@ -32,7 +32,7 @@ export class ProfileService {
     try {
       this.store = preferences.getPreferencesSync(context, { name: STORE });
       this.activeId = this.store.getSync(KEY_ACTIVE, DEFAULT_PROFILES[0].id) as string;
-      this.showMock = this.store.getSync(KEY_SHOW_MOCK, true) as boolean;
+      this.showMock = this.store.getSync(KEY_SHOW_MOCK, false) as boolean;
       this.role = (this.store.getSync(KEY_ROLE, 'patient') as string) === 'caregiver' ? 'caregiver' : 'patient';
       this.pairingCode = this.store.getSync(KEY_PAIR_CODE, '') as string;
       if (this.pairingCode.length !== 4) {

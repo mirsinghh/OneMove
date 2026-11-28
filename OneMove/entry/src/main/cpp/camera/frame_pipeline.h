@@ -7,6 +7,7 @@
 //   - rowStride may be > width: always index rows with rowStride.
 //   - rotationDeg: camera sensor orientation (CameraDevice.cameraOrientation). Front camera
 //     frames are NOT mirrored here; consumers must apply rotation/mirroring themselves.
+//   - FrameView is defined in engine_api.h (format NV21, mirrored=true for the front camera).
 //   - Memory: FrameView points into the camera buffer and is only valid during ProcessFrame().
 //   - Back-pressure: if the worker is busy, new frames are DROPPED, never queued.
 #pragma once
@@ -15,17 +16,9 @@
 #include <cstdint>
 #include <string>
 
-namespace motionaccess {
+#include "engine_api.h" // FrameView (shared contract with the vision engine)
 
-struct FrameView {
-    const uint8_t *data = nullptr; // start of the buffer (Y plane first)
-    size_t size = 0;               // total buffer size in bytes
-    int32_t width = 0;
-    int32_t height = 0;
-    int32_t rowStride = 0;
-    int32_t rotationDeg = 0;
-    int64_t timestampNs = 0;
-};
+namespace motionaccess {
 
 struct FrameStats {
     uint64_t received = 0;

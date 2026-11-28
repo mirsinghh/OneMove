@@ -1,5 +1,7 @@
 #include "frame_pipeline.h"
 
+#include "engine/engine_host.h"
+
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -113,10 +115,13 @@ void HandleImage(Pipeline &p, OH_ImageNative *image)
     view.height = static_cast<int32_t>(size.height);
     view.rowStride = rowStride > 0 ? rowStride : view.width;
     view.rotationDeg = p.rotationDeg;
-    view.timestampNs = timestampNs;
+    view.format = PixelFormat::NV21;
+    view.mirrored = true; // front camera: the buffer is not mirrored, the engine decides (contract §2)
+    view.timestampMs = timestampNs / 1000000;
 
     const auto t0 = Clock::now();
-    const double luma = ProcessFrame(view);
+    // Real engine (group 1) when initialised; otherwise the luma placeholder keeps the diagnostics alive.
+    const double luma = EngineHostProcessFrame(view) ? 0.0 : ProcessFrame(view);
     const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
     OH_NativeBuffer_Unmap(buffer);
 

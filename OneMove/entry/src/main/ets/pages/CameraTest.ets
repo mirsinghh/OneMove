@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import native, { FrameStats } from 'libOneMove.so';
+import native, { FrameStats } from 'libentry.so';
 import { CameraPlan, CameraService, requestCameraPermission } from '../services/CameraService';
 
 type CameraState = 'requesting' | 'denied' | 'ready' | 'running' | 'stopped' | 'error';

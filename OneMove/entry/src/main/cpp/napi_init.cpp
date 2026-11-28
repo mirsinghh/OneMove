@@ -16,6 +16,7 @@
 #include <hilog/log.h>
 
 #include "camera/frame_pipeline.h"
+#include "engine/engine_napi.h"
 #include "vision/ms_selftest.h"
 #include "vision/static_image_test.h"
 #include "vision/live_napi.h"
@@ -233,6 +234,7 @@ static napi_value Init(napi_env env, napi_value exports)
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
     RegisterLiveNapi(env, exports);  // Grupo 1: prueba de video en vivo
+    RegisterEngineNapi(env, exports);  // Motor real (contrato v1): initEngine / releaseEngine
     return exports;
 }
 EXTERN_C_END

@@ -82,3 +82,16 @@ export const liveProcessFrame: (format: number, yBuf: ArrayBuffer, yRowStride: n
   vPixelStride: number, width: number, height: number, rotation: number, mirror: boolean,
   swapUV: boolean) => LiveResult;
 export const liveRelease: () => void;
+
+// ---- Real gesture engine (contract v1, docs/integration-contract.md) ----
+
+/**
+ * Loads the engine from model files (absolute sandbox paths) and subscribes to its events.
+ * onEvent runs on the ArkTS thread: kind 0 = gesture (GestureEvent JSON),
+ * kind 1 = engine status ({"state": 0 Idle | 1 Running | 2 TrackingLost | 3 Calibrating | 4 Error, "message"}).
+ * Returns 0 on success, a negative ResultCode otherwise.
+ */
+export const initEngine: (modelPaths: string[], onEvent: (kind: number, payload: string) => void) => number;
+
+/** Releases the engine and stops event delivery. Idempotent. */
+export const releaseEngine: () => void;

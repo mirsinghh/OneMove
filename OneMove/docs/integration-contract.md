@@ -81,3 +81,16 @@ por gesto también en la app.
 La app funciona con el **Mock Engine** (`services/MockEngineService.ets`), que emite el mismo
 `GestureEvent` y se marca en pantalla como **SIMULADO**. Para integrar el motor real basta con que
 el puente publique en `GestureBus`.
+
+## 9. Estado de la integración (rama `unified`)
+El motor real del grupo 1 ya está conectado:
+`CameraService` (ArkTS) → `frame_pipeline.cpp` (hilo de trabajo) → `engine_host` → `IGestureEngine`
+(`engine/gesture_engine.cpp`) → `napi_threadsafe_function` → `NativeEngineService.ets` → `GestureBus`.
+- `FrameView` es único (`engine_api.h`); el pipeline rellena `format = NV21`, `mirrored = true` y
+  `timestampMs` (de `timestampNs`).
+- API N-API nueva: `initEngine(modelPaths, onEvent)` / `releaseEngine()` (ver `Index.d.ts`).
+- `Index` arranca cámara + motor al entrar, con vista previa pequeña. Si no hay cámara o el motor falla
+  (emulador), queda el Mock Engine marcado SIMULATED. Con el motor real, el panel simulado se oculta salvo
+  que el cuidador lo active.
+- Pendiente: calibración desde la app (`startCalibration`/`captureCalibrationSample`/`finishCalibration`),
+  `setGestureEnabled` según el perfil activo, y validar en el teléfono físico.

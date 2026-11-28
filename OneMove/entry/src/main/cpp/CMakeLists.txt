@@ -27,6 +27,8 @@ add_library(entry SHARED
     calibration/profile_json.cpp
     common/mini_json.cpp
     engine/gesture_engine.cpp
+    engine/engine_host.cpp
+    engine/engine_napi.cpp
     # Grupo 2 (camara): ImageReceiver nativo -> hilo de trabajo
     camera/frame_pipeline.cpp)
 

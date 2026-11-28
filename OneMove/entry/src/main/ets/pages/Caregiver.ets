@@ -154,7 +154,7 @@ struct Caregiver {
               .fontSize(16)
               .fontWeight(FontWeight.Medium)
               .fontColor(Palette.TEXT)
-            Text('Mock Engine buttons to test without a camera')
+            Text('Mock Engine buttons, shown alongside the camera. Always on when there is no camera')
               .fontSize(13)
               .fontColor(Palette.MUTED)
           }

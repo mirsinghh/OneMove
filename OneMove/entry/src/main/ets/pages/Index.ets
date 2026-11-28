@@ -1,4 +1,7 @@
+import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { CameraPlan, CameraService, requestCameraPermission } from '../services/CameraService';
+import { nativeEngine } from '../services/NativeEngineService';
 import { ActionMapper, enabledGesturesOf } from '../engine/ActionMapper';
 import { DEFAULT_MESSAGES } from '../models/Defaults';
 import { ActionBinding, Actions, CareMessage, GestureEvent, NavigationModes, UserProfile } from '../models/Models';
@@ -22,12 +25,72 @@ struct Index {
   @State paused: boolean = false;
   @State showMock: boolean = profileService.isMockPanelVisible();
   @State lastInput: string = '';
+  /** True while the real camera + vision engine drive the gestures (false = Mock Engine fallback). */
+  @State engineOn: boolean = false;
+  @State camPlan: CameraPlan | undefined = undefined;
   private messages: CareMessage[] = DEFAULT_MESSAGES;
   private mapper: ActionMapper = new ActionMapper(this.profile);
   private unsubscribers: Array<() => void> = [];
   private scanTimer: number = -1;
+  private cameraService: CameraService = new CameraService();
+  private xController: XComponentController = new XComponentController();
+  private previewSurfaceId: string = '';
+  /** Set while the Alert screen is on top: it also listens to gestures, so the camera must keep running. */
+  private keepCameraOnHide: boolean = false;
+  private stopping: Promise<void> | undefined = undefined;
+
+  async aboutToAppear(): Promise<void> {
+    // Real camera + engine when available; on failure (emulator, no permission) the Mock Engine stays.
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    try {
+      if (await requestCameraPermission(context)) {
+        this.camPlan = this.cameraService.prepare(context);
+      }
+    } catch (e) {
+      hilog.warn(0x4D41, 'Index', 'camera unavailable, using Mock Engine: %{public}s', JSON.stringify(e));
+    }
+  }
+
+  aboutToDisappear(): void {
+    this.stopCamera();
+  }
+
+  private async startCamera(): Promise<void> {
+    if (this.stopping !== undefined) {
+      await this.stopping; // never overlap a previous stop with a new start (shared native pipeline)
+    }
+    if (this.cameraService.isRunning() || this.previewSurfaceId.length === 0) {
+      return;
+    }
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    this.engineOn = nativeEngine.start(context);
+    try {
+      await this.cameraService.start(this.previewSurfaceId);
+    } catch (e) {
+      hilog.error(0x4D41, 'Index', 'camera start failed: %{public}s', JSON.stringify(e));
+      nativeEngine.stop(); // no frames will arrive: fall back to the Mock Engine
+      this.engineOn = false;
+    }
+  }
+
+  private stopCamera(): Promise<void> {
+    this.stopping = this.doStopCamera();
+    return this.stopping;
+  }
+
+  private async doStopCamera(): Promise<void> {
+    if (this.cameraService.isRunning()) {
+      await this.cameraService.stop(); // stops the frame pipeline before the engine is released
+    }
+    nativeEngine.stop();
+    this.engineOn = false;
+  }
 
   onPageShow(): void {
+    this.keepCameraOnHide = false;
+    if (this.previewSurfaceId.length > 0 && !this.cameraService.isRunning()) {
+      this.startCamera();
+    }
     // The caregiver may have switched profile or settings.
     this.profile = profileService.active();
     this.showMock = profileService.isMockPanelVisible();
@@ -46,6 +109,9 @@ struct Index {
     this.unsubscribers.forEach((u: () => void) => u());
     this.unsubscribers = [];
     this.stopScan();
+    if (!this.keepCameraOnHide) {
+      this.stopCamera(); // e.g. the caregiver area opens camera diagnostics, which needs the pipeline
+    }
   }
 
   private isScanning(): boolean {
@@ -141,6 +207,7 @@ struct Index {
   }
 
   private send(msg: CareMessage): void {
+    this.keepCameraOnHide = true;
     this.getUIContext().getRouter().pushUrl({ url: 'pages/Alert', params: msg })
       .catch((e: Error) => hilog.error(0x4D41, 'Index', 'cannot open alert: %{public}s', e.message));
   }
@@ -212,7 +279,7 @@ struct Index {
       this.statusChip(this.tracking ? 'Face detected' : 'Face lost · paused',
         this.tracking ? Palette.GREEN : Palette.RED)
       this.statusChip(modeLabel(this.profile.navigationMode), Palette.MUTED)
-      if (gestureBus.isSimulated()) {
+      if (!this.engineOn || gestureBus.isSimulated()) {
         Text('SIMULATED')
           .fontSize(11)
           .fontWeight(FontWeight.Bold)
@@ -368,7 +435,28 @@ struct Index {
   build() {
     Column({ space: 14 }) {
       this.header()
-      this.statusBar()
+      Row({ space: 10 }) {
+        Column() {
+          this.statusBar()
+        }
+        .layoutWeight(1)
+
+        if (this.camPlan !== undefined) {
+          // Small preview so the user can see the camera is working (processed on device, never stored).
+          XComponent({ type: XComponentType.SURFACE, controller: this.xController })
+            .onLoad(() => {
+              this.previewSurfaceId = this.xController.getXComponentSurfaceId();
+              this.startCamera();
+            })
+            .width(72)
+            // Sensor profiles are landscape; the phone is portrait.
+            .aspectRatio(this.camPlan.preview.height / this.camPlan.preview.width)
+            .borderRadius(12)
+            .accessibilityText('Camera preview')
+        }
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Top)
 
       if (this.confirming !== undefined) {
         this.confirmView(this.confirming)
@@ -389,7 +477,7 @@ struct Index {
       }
       .width('100%')
 
-      if (this.showMock) {
+      if (!this.engineOn || this.showMock) {
         MockPanel({ gestures: enabledGesturesOf(this.profile) })
       }
     }

@@ -27,6 +27,11 @@ const NativeMock: Record<string, Object> = {
   },
   'liveRelease': () => {
   },
+  'initEngine': (modelPaths: string[], onEvent: (kind: number, payload: string) => void) => {
+    return -1;
+  },
+  'releaseEngine': () => {
+  },
 };
 
 export default NativeMock;
