@@ -241,32 +241,18 @@ struct Index {
   }
 
   @Builder
-  statusChip(label: string, dot: string) {
-    Row({ space: 6 }) {
-      Circle({ width: 8, height: 8 })
-        .fill(dot)
-      Text(label)
-        .fontSize(13)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(Palette.TEXT)
-    }
-    .padding({ left: 10, right: 12, top: 6, bottom: 6 })
-    .margin({ right: 8, bottom: 6 })
-    .backgroundColor(Palette.SURFACE)
-    .borderRadius(16)
-  }
-
-  @Builder
   statusBar() {
     Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
       if (!this.engineOn && !this.showMock) {
         // No camera (no permission, emulator) and simulation off: say so instead of a fake "face detected".
-        this.statusChip('Camera off', Palette.MUTED)
+        StatusChip({ label: 'Camera off', dot: Palette.MUTED })
       } else {
-        this.statusChip(this.tracking ? 'Face detected' : 'Face lost · paused',
-          this.tracking ? Palette.GREEN : Palette.RED)
+        StatusChip({
+          label: this.tracking ? 'Face detected' : 'Face lost · paused',
+          dot: this.tracking ? Palette.GREEN : Palette.RED
+        })
       }
-      this.statusChip(modeLabel(this.profile.navigationMode), Palette.MUTED)
+      StatusChip({ label: modeLabel(this.profile.navigationMode), dot: Palette.MUTED })
       if (this.showMock) {
         Text('SIMULATED')
           .fontSize(11)
@@ -474,5 +460,27 @@ struct Index {
     .height('100%')
     .padding({ left: 16, right: 16, top: 44, bottom: 18 })
     .backgroundColor(Palette.BG)
+  }
+}
+
+/** Status pill. A @Component with @Prop (not a @Builder with value params) so it refreshes when its label changes. */
+@Component
+struct StatusChip {
+  @Prop label: string = '';
+  @Prop dot: string = '';
+
+  build() {
+    Row({ space: 6 }) {
+      Circle({ width: 8, height: 8 })
+        .fill(this.dot)
+      Text(this.label)
+        .fontSize(13)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(Palette.TEXT)
+    }
+    .padding({ left: 10, right: 12, top: 6, bottom: 6 })
+    .margin({ right: 8, bottom: 6 })
+    .backgroundColor(Palette.SURFACE)
+    .borderRadius(16)
   }
 }
