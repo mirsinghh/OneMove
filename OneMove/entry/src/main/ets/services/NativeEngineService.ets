@@ -2,7 +2,8 @@ import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import native, { CalibrationSample } from 'libentry.so';
-import { CalibrationProfile, GestureConfig, GestureEvent, Gestures, UserProfile } from '../models/Models';
+import { availableGestures, GestureDef } from '../models/GestureLibrary';
+import { CalibrationProfile, GestureConfig, GestureEvent, UserProfile } from '../models/Models';
 import { gestureBus } from './GestureBus';
 import { profileService } from './ProfileService';
 
@@ -15,9 +16,8 @@ const MODEL_FILES: string[] = ['face_detector.ms', 'face_landmarks_detector.ms']
 const STATE_RUNNING = 1;
 const STATE_CALIBRATING = 3;
 
-/** Gestures the native engine can detect today (the others in Models.Gestures are not implemented yet). */
-export const ENGINE_GESTURES: string[] = [Gestures.HEAD_LEFT, Gestures.HEAD_RIGHT, Gestures.MOUTH_OPEN,
-  Gestures.EYES_CLOSED, Gestures.HEAD_UP, Gestures.HEAD_DOWN];
+/** Gestures the native engine can detect today: the 'available' entries of the gesture library. */
+export const ENGINE_GESTURES: string[] = availableGestures().map((g: GestureDef) => g.id);
 
 /**
  * Bridge between the native vision engine (group 1) and the app's GestureBus (group 2).

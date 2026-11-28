@@ -1,32 +1,9 @@
-import { Actions, Gestures, NavigationModes } from '../models/Models';
+import { gestureDef } from '../models/GestureLibrary';
+import { Actions, NavigationModes } from '../models/Models';
 
 export function gestureLabel(g: string): string {
-  switch (g) {
-    case Gestures.EYES_CLOSED:
-      return 'Eyes closed (long blink)';
-    case Gestures.HEAD_LEFT:
-      return 'Head left';
-    case Gestures.HEAD_RIGHT:
-      return 'Head right';
-    case Gestures.HEAD_UP:
-      return 'Head up';
-    case Gestures.HEAD_DOWN:
-      return 'Head down (nod)';
-    case Gestures.MOUTH_OPEN:
-      return 'Open mouth';
-    case Gestures.WINK_LEFT:
-      return 'Left-eye wink';
-    case Gestures.WINK_RIGHT:
-      return 'Right-eye wink';
-    case Gestures.GAZE_LEFT:
-      return 'Look left';
-    case Gestures.GAZE_RIGHT:
-      return 'Look right';
-    case Gestures.GAZE_UP:
-      return 'Look up';
-    default:
-      return g;
-  }
+  const def = gestureDef(g);
+  return def !== undefined ? def.label : g;
 }
 
 export function actionLabel(a: string): string {

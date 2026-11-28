@@ -6,6 +6,7 @@ import { gestureBus } from '../services/GestureBus';
 import { profileService } from '../services/ProfileService';
 import { CalibrationProfile, GestureConfig, UserProfile } from '../models/Models';
 import { gestureLabel, Palette } from '../components/Labels';
+import { gestureDef } from '../models/GestureLibrary';
 
 const REST = 'REST';
 const CAPTURES_NEEDED = 3;
@@ -106,8 +107,9 @@ struct Calibration {
       return 'Rest pose. The person sits comfortably, looks at the screen and keeps still, face relaxed. ' +
         'Tap Capture while they stay still.';
     }
-    return `${gestureLabel(step)}. The person does the gesture and holds it. Tap Capture while they hold it. ` +
-      'Repeat each time.';
+    const def = gestureDef(step);
+    const how = def !== undefined ? def.instruction : 'The person does the gesture and holds it.';
+    return `${gestureLabel(step)}. ${how} Tap Capture while they hold it. Repeat each time.`;
   }
 
   private capture(): void {

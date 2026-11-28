@@ -1,16 +1,19 @@
 import {
   ActionBinding, Actions, CareMessage, GestureConfig, Gestures, NavigationModes, SCHEMA_VERSION, UserProfile
 } from './Models';
+import { gestureDef } from './GestureLibrary';
 
-function gesture(name: string, holdMs: number, cooldownMs: number): GestureConfig {
+/** Per-gesture config of a profile template; timings come from the gesture library. */
+function gesture(name: string): GestureConfig {
+  const def = gestureDef(name);
   return {
     gesture: name,
     enabled: true,
     baseline: 0,
     activationThreshold: 0.5,
     releaseThreshold: 0.3,
-    holdMs: holdMs,
-    cooldownMs: cooldownMs
+    holdMs: def !== undefined ? def.holdMs : 500,
+    cooldownMs: def !== undefined ? def.cooldownMs : 1000
   };
 }
 
@@ -39,7 +42,7 @@ const ANNA: UserProfile = {
   calibration: {
     schemaVersion: SCHEMA_VERSION,
     profileId: 'anna',
-    gestures: [gesture(Gestures.EYES_CLOSED, 800, 1200)]
+    gestures: [gesture(Gestures.EYES_CLOSED)]
   },
   bindings: [bind(Gestures.EYES_CLOSED, Actions.SELECT)],
   navigationMode: NavigationModes.SCANNING,
@@ -61,9 +64,9 @@ const LEO: UserProfile = {
     schemaVersion: SCHEMA_VERSION,
     profileId: 'leo',
     gestures: [
-      gesture(Gestures.HEAD_LEFT, 300, 600),
-      gesture(Gestures.HEAD_RIGHT, 300, 600),
-      gesture(Gestures.EYES_CLOSED, 800, 1200)
+      gesture(Gestures.HEAD_LEFT),
+      gesture(Gestures.HEAD_RIGHT),
+      gesture(Gestures.EYES_CLOSED)
     ]
   },
   bindings: [
