@@ -2,6 +2,9 @@ import { ActionBinding, UserProfile } from '../models/Models';
 import { profileService } from '../services/ProfileService';
 import { actionLabel, gestureLabel, modeLabel, Palette } from '../components/Labels';
 import { iconFor } from '../components/Icons';
+import { careLinkServer } from '../services/CareLinkServer';
+import { CARELINK_PORT } from '../services/CareLinkProtocol';
+import { localIPv4 } from '../services/NetInfo';
 
 /** Caregiver mode (touch): choose the active profile and app settings. */
 @Entry
@@ -10,6 +13,23 @@ struct Caregiver {
   @State activeId: string = profileService.active().id;
   @State showMock: boolean = profileService.isMockPanelVisible();
   private profiles: UserProfile[] = profileService.profiles();
+  @State localAddress: string = '';
+  @State linkedCaregivers: number = careLinkServer.connectedCaregivers();
+  private unsubscribeClients: (() => void) | undefined = undefined;
+
+  aboutToAppear(): void {
+    const ip = localIPv4();
+    this.localAddress = ip.length > 0 ? `${ip}:${CARELINK_PORT}` : '';
+    this.unsubscribeClients = careLinkServer.onClientsChanged((n: number) => {
+      this.linkedCaregivers = n;
+    });
+  }
+
+  aboutToDisappear(): void {
+    if (this.unsubscribeClients !== undefined) {
+      this.unsubscribeClients();
+    }
+  }
 
   @Builder
   sectionTitle(text: string) {
@@ -151,6 +171,53 @@ struct Caregiver {
         .padding(16)
         .backgroundColor(Palette.SURFACE)
         .borderRadius(20)
+
+        this.sectionTitle('CAREGIVER LINK')
+        Column({ space: 8 }) {
+          Text('A caregiver can follow alerts live from their own phone on the same Wi-Fi.')
+            .fontSize(13)
+            .fontColor(Palette.MUTED)
+          Row() {
+            Column({ space: 2 }) {
+              Text('This device')
+                .fontSize(12)
+                .fontColor(Palette.MUTED)
+              Text(this.localAddress.length > 0 ? this.localAddress : 'No network')
+                .fontSize(18)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(Palette.TEXT)
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+            Column({ space: 2 }) {
+              Text('Pairing code')
+                .fontSize(12)
+                .fontColor(Palette.MUTED)
+              Text(profileService.getPairingCode())
+                .fontSize(22)
+                .fontWeight(FontWeight.Bold)
+                .letterSpacing(3)
+                .fontColor(Palette.BLUE)
+            }
+            .alignItems(HorizontalAlign.End)
+          }
+          .width('100%')
+          Text(this.linkedCaregivers === 1 ? '1 caregiver connected' : `${this.linkedCaregivers} caregivers connected`)
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.linkedCaregivers > 0 ? Palette.GREEN : Palette.MUTED)
+        }
+        .alignItems(HorizontalAlign.Start)
+        .width('100%')
+        .padding(16)
+        .backgroundColor(Palette.SURFACE)
+        .borderRadius(20)
+        this.secondaryButton('Use this device as a caregiver monitor', () => {
+          profileService.setRole('caregiver');
+          const router = this.getUIContext().getRouter();
+          router.clear();
+          router.replaceUrl({ url: 'pages/CaregiverMonitor' });
+        })
 
         this.sectionTitle('DIAGNOSTICS')
         this.secondaryButton('Camera diagnostics',

@@ -3,6 +3,7 @@
     "pages/Index",
     "pages/Alert",
     "pages/Caregiver",
+    "pages/CaregiverMonitor",
     "pages/CameraTest",
     "pages/VisionSelfTest"
   ]

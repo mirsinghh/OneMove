@@ -7,6 +7,8 @@ import { profileService } from '../services/ProfileService';
 import { Palette, toneColor, toneInk } from '../components/Labels';
 import { iconFor } from '../components/Icons';
 import { MockPanel } from '../components/MockPanel';
+import { careLinkServer } from '../services/CareLinkServer';
+import { AlertStatus } from '../services/CareLinkProtocol';
 
 const CANCEL_WINDOW_S: number = 5;
 const VIBRATE_EVERY_MS: number = 2500;
@@ -27,12 +29,24 @@ struct Alert {
   private vibrateTimer: number = -1;
   private unsubscribe: (() => void) | undefined = undefined;
   private mapper: ActionMapper = new ActionMapper(profileService.active());
+  @State caregiverComing: boolean = false;
+  @State caregiversLinked: number = careLinkServer.connectedCaregivers();
+  private alertId: string = '';
+  private unsubscribeAck: (() => void) | undefined = undefined;
 
   aboutToAppear(): void {
     const params = this.getUIContext().getRouter().getParams() as CareMessage;
     if (params !== undefined && params !== null) {
       this.msg = params;
     }
+    // Real-time copy to any paired caregiver device on the local network.
+    this.alertId = careLinkServer.sendAlert(this.msg);
+    this.unsubscribeAck = careLinkServer.onAck((alertId: string, status: string) => {
+      if (alertId === this.alertId && status === AlertStatus.COMING) {
+        this.caregiverComing = true;
+        this.cancelLeft = 0; // a caregiver has reacted: no more silent cancel
+      }
+    });
     const now = new Date();
     this.sentAt = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
     hilog.info(0x4D41, 'Alert', 'alert raised: %{public}s', this.msg.id);
@@ -51,7 +65,7 @@ struct Alert {
     this.unsubscribe = gestureBus.onGesture((e: GestureEvent) => {
       if (this.cancelLeft > 0 && this.mapper.map(e) === Actions.SELECT) {
         hilog.info(0x4D41, 'Alert', 'alert cancelled by patient');
-        this.close();
+        this.close(AlertStatus.CANCELLED);
       }
     });
   }
@@ -82,6 +96,10 @@ struct Alert {
       this.unsubscribe();
       this.unsubscribe = undefined;
     }
+    if (this.unsubscribeAck !== undefined) {
+      this.unsubscribeAck();
+      this.unsubscribeAck = undefined;
+    }
     try {
       vibrator.stopVibration();
     } catch (e) {
@@ -89,7 +107,8 @@ struct Alert {
     }
   }
 
-  private close(): void {
+  private close(status: string): void {
+    careLinkServer.updateAlert(this.alertId, status);
     this.cleanup();
     this.getUIContext().getRouter().back();
   }
@@ -130,7 +149,23 @@ struct Alert {
 
       Blank()
 
-      if (this.cancelLeft > 0) {
+      if (this.caregiverComing) {
+        Row({ space: 10 }) {
+          Image(iconFor('check'))
+            .width(24)
+            .height(24)
+            .fillColor(Palette.GREEN)
+          Text('Your caregiver is on the way')
+            .fontSize(18)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Palette.TEXT)
+        }
+        .justifyContent(FlexAlign.Center)
+        .width('100%')
+        .padding(14)
+        .backgroundColor('#FFFFFF')
+        .borderRadius(16)
+      } else if (this.cancelLeft > 0) {
         Text(`Sent by mistake? Repeat your select gesture to cancel · ${this.cancelLeft} s`)
           .fontSize(15)
           .fontColor(toneInk(this.msg.tone))
@@ -140,7 +175,8 @@ struct Alert {
           .backgroundColor(this.msg.tone === 'comfort' ? '#1F000000' : '#26FFFFFF')
           .borderRadius(16)
       } else {
-        Text('Alert active on this device')
+        Text(this.caregiversLinked > 0 ? `Alert sent to ${this.caregiversLinked} caregiver device(s)` :
+          'Alert active on this device')
           .fontSize(15)
           .fontColor(toneInk(this.msg.tone))
           .opacity(0.85)
@@ -162,7 +198,7 @@ struct Alert {
       .borderRadius(24)
       .backgroundColor(this.msg.tone === 'comfort' ? Palette.INK : '#FFFFFF')
       .accessibilityText('Attended. Close the alert')
-      .onClick(() => this.close())
+      .onClick(() => this.close(AlertStatus.ATTENDED))
 
       Text('OneMove is not a medical device and does not replace emergency services.')
         .fontSize(12)
