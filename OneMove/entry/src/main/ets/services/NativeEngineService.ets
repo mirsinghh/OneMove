@@ -1,9 +1,10 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import native from 'libentry.so';
-import { GestureEvent } from '../models/Models';
+import native, { CalibrationSample } from 'libentry.so';
+import { CalibrationProfile, GestureConfig, GestureEvent, Gestures, UserProfile } from '../models/Models';
 import { gestureBus } from './GestureBus';
+import { profileService } from './ProfileService';
 
 const DOMAIN = 0x4D41;
 const TAG = 'NativeEngine';
@@ -13,6 +14,10 @@ const MODEL_FILES: string[] = ['face_detector.ms', 'face_landmarks_detector.ms']
 // Native EngineState values (engine_api.h).
 const STATE_RUNNING = 1;
 const STATE_CALIBRATING = 3;
+
+/** Gestures the native engine can detect today (the others in Models.Gestures are not implemented yet). */
+export const ENGINE_GESTURES: string[] = [Gestures.HEAD_LEFT, Gestures.HEAD_RIGHT, Gestures.MOUTH_OPEN,
+  Gestures.EYES_CLOSED];
 
 /**
  * Bridge between the native vision engine (group 1) and the app's GestureBus (group 2).
@@ -62,6 +67,66 @@ export class NativeEngineService {
 
   isActive(): boolean {
     return this.active;
+  }
+
+  /**
+   * Configures the running engine for a user profile.
+   *  - Thresholds come from the engine's own defaults, or from the calibration saved for this profile.
+   *    The profile templates' placeholder thresholds are NOT sent: their units do not match the engine's.
+   *  - Only the gestures of the profile stay enabled; hold/cooldown come from the template until calibrated.
+   * With useSaved = false the saved calibration is ignored (used when calibrating again).
+   */
+  applyProfile(profile: UserProfile, useSaved: boolean = true): boolean {
+    if (!this.active) {
+      return false;
+    }
+    try {
+      const saved = useSaved ? profileService.getCalibration(profile.id) : '';
+      const hasSaved = saved.length > 0;
+      const cal = JSON.parse(hasSaved ? saved : native.getEngineProfile()) as CalibrationProfile;
+      cal.profileId = profile.id;
+      cal.gestures.forEach((g: GestureConfig) => {
+        const tmpl = profile.calibration.gestures.find((t: GestureConfig) => t.gesture === g.gesture);
+        if (tmpl === undefined) {
+          g.enabled = false;
+          return;
+        }
+        // A calibrated profile may disable a gesture the person cannot do reliably: keep that.
+        g.enabled = (hasSaved ? g.enabled : true) && tmpl.enabled;
+        if (!hasSaved) {
+          g.holdMs = tmpl.holdMs;
+          g.cooldownMs = tmpl.cooldownMs;
+        }
+      });
+      const rc = native.setEngineProfile(JSON.stringify(cal));
+      if (rc !== 0) {
+        hilog.error(DOMAIN, TAG, 'setEngineProfile failed: %{public}d', rc);
+      }
+      return rc === 0;
+    } catch (e) {
+      hilog.error(DOMAIN, TAG, 'applyProfile failed: %{public}s', JSON.stringify(e));
+      return false;
+    }
+  }
+
+  /** Calibration session. See Index.d.ts for the flow. All of them need the engine running. */
+  calibrationStart(gesture: string): boolean {
+    return this.active && native.calibrationStart(gesture) === 0;
+  }
+
+  calibrationCapture(): CalibrationSample {
+    return native.calibrationCapture();
+  }
+
+  /** Ends the session and returns the profile JSON ('' on error); the caller decides whether to save it. */
+  calibrationFinish(): string {
+    return this.active ? native.calibrationFinish() : '';
+  }
+
+  calibrationCancel(): void {
+    if (this.active) {
+      native.calibrationCancel();
+    }
   }
 
   /** The engine reads plain files, so the models are copied out of rawfile once into the app sandbox. */

@@ -92,5 +92,9 @@ El motor real del grupo 1 ya está conectado:
 - `Index` arranca cámara + motor al entrar, con vista previa pequeña. Si no hay cámara o el motor falla
   (emulador), queda el Mock Engine marcado SIMULATED. Con el motor real, el panel simulado se oculta salvo
   que el cuidador lo active.
-- Pendiente: calibración desde la app (`startCalibration`/`captureCalibrationSample`/`finishCalibration`),
-  `setGestureEnabled` según el perfil activo, y validar en el teléfono físico.
+- Calibración: pantalla `pages/Calibration` (Caregiver > Calibrate active profile). Reposo + 3 capturas por
+  gesto del perfil que el motor soporte (HEAD_LEFT/RIGHT, MOUTH_OPEN, EYES_CLOSED). El perfil resultante
+  (CalibrationProfile v1) se guarda por perfil en Preferences y se aplica al arrancar el motor.
+- Los umbrales de las plantillas de perfil (`Defaults.ets`) son marcadores: sus unidades no son las del motor,
+  así que NO se envían. De la plantilla solo se toman los gestos activos y `holdMs`/`cooldownMs` (hasta calibrar).
+- Pendiente: gestos WINK/GAZE (el motor no los detecta), y validar todo en el teléfono físico.

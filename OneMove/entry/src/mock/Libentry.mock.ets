@@ -32,6 +32,23 @@ const NativeMock: Record<string, Object> = {
   },
   'releaseEngine': () => {
   },
+  'calibrationStart': (gesture: string) => {
+    return -1;
+  },
+  'calibrationCapture': () => {
+    return { gesture: '', samplesCollected: 0, quality: 0, trackingOk: false };
+  },
+  'calibrationFinish': () => {
+    return '';
+  },
+  'calibrationCancel': () => {
+  },
+  'getEngineProfile': () => {
+    return '';
+  },
+  'setEngineProfile': (profileJson: string) => {
+    return -1;
+  },
 };
 
 export default NativeMock;

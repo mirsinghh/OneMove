@@ -13,6 +13,7 @@ struct Caregiver {
   @State activeId: string = profileService.active().id;
   @State showMock: boolean = profileService.isMockPanelVisible();
   private profiles: UserProfile[] = profileService.profiles();
+  @State calibrated: boolean = profileService.getCalibration(profileService.active().id).length > 0;
   @State localAddress: string = '';
   @State linkedCaregivers: number = careLinkServer.connectedCaregivers();
   private unsubscribeClients: (() => void) | undefined = undefined;
@@ -23,6 +24,10 @@ struct Caregiver {
     this.unsubscribeClients = careLinkServer.onClientsChanged((n: number) => {
       this.linkedCaregivers = n;
     });
+  }
+
+  onPageShow(): void {
+    this.calibrated = profileService.getCalibration(this.activeId).length > 0;
   }
 
   aboutToDisappear(): void {
@@ -102,6 +107,7 @@ struct Caregiver {
     .onClick(() => {
       profileService.setActive(p.id);
       this.activeId = p.id;
+      this.calibrated = profileService.getCalibration(p.id).length > 0;
     })
   }
 
@@ -218,6 +224,14 @@ struct Caregiver {
           router.clear();
           router.replaceUrl({ url: 'pages/CaregiverMonitor' });
         })
+
+        this.sectionTitle('CALIBRATION')
+        Text(this.calibrated ?
+          'Calibrated on this device for the active profile' : 'Not calibrated: engine defaults are used')
+          .fontSize(13)
+          .fontColor(Palette.MUTED)
+        this.secondaryButton('Calibrate active profile',
+          () => this.getUIContext().getRouter().pushUrl({ url: 'pages/Calibration' }))
 
         this.sectionTitle('DIAGNOSTICS')
         this.secondaryButton('Camera diagnostics',

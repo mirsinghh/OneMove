@@ -48,6 +48,44 @@ bool EngineHostActive()
     return g_engine != nullptr;
 }
 
+int32_t EngineHostStartCalibration(const std::string &gesture)
+{
+    std::lock_guard<std::mutex> lk(g_mtx);
+    return g_engine ? g_engine->startCalibration(gesture) : kErrNotInitialized;
+}
+
+CalibrationSampleResult EngineHostCaptureSample()
+{
+    std::lock_guard<std::mutex> lk(g_mtx);
+    return g_engine ? g_engine->captureCalibrationSample() : CalibrationSampleResult();
+}
+
+std::string EngineHostFinishCalibration()
+{
+    std::lock_guard<std::mutex> lk(g_mtx);
+    return g_engine ? g_engine->finishCalibration() : std::string();
+}
+
+std::string EngineHostGetProfile()
+{
+    std::lock_guard<std::mutex> lk(g_mtx);
+    return g_engine ? g_engine->getCalibrationProfile() : std::string();
+}
+
+int32_t EngineHostSetProfile(const std::string &profileJson)
+{
+    std::lock_guard<std::mutex> lk(g_mtx);
+    return g_engine ? g_engine->setCalibrationProfile(profileJson) : kErrNotInitialized;
+}
+
+void EngineHostReset()
+{
+    std::lock_guard<std::mutex> lk(g_mtx);
+    if (g_engine) {
+        g_engine->reset();
+    }
+}
+
 void EngineHostRelease()
 {
     std::lock_guard<std::mutex> lk(g_mtx);

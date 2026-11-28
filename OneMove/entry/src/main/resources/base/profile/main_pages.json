@@ -6,6 +6,7 @@
     "pages/CaregiverMonitor",
     "pages/CameraTest",
     "pages/VisionSelfTest",
-    "pages/VideoTest"
+    "pages/VideoTest",
+    "pages/Calibration"
   ]
 }

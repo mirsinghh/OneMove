@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { CameraPlan, CameraService, requestCameraPermission } from '../services/CameraService';
-import { nativeEngine } from '../services/NativeEngineService';
+import { CameraPlan } from '../services/CameraService';
+import { EngineSession } from '../services/EngineSession';
 import { ActionMapper, enabledGesturesOf } from '../engine/ActionMapper';
 import { DEFAULT_MESSAGES } from '../models/Defaults';
 import { ActionBinding, Actions, CareMessage, GestureEvent, NavigationModes, UserProfile } from '../models/Models';
@@ -32,23 +32,15 @@ struct Index {
   private mapper: ActionMapper = new ActionMapper(this.profile);
   private unsubscribers: Array<() => void> = [];
   private scanTimer: number = -1;
-  private cameraService: CameraService = new CameraService();
+  private session: EngineSession = new EngineSession();
   private xController: XComponentController = new XComponentController();
   private previewSurfaceId: string = '';
   /** Set while the Alert screen is on top: it also listens to gestures, so the camera must keep running. */
   private keepCameraOnHide: boolean = false;
-  private stopping: Promise<void> | undefined = undefined;
 
   async aboutToAppear(): Promise<void> {
     // Real camera + engine when available; on failure (emulator, no permission) the Mock Engine stays.
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    try {
-      if (await requestCameraPermission(context)) {
-        this.camPlan = this.cameraService.prepare(context);
-      }
-    } catch (e) {
-      hilog.warn(0x4D41, 'Index', 'camera unavailable, using Mock Engine: %{public}s', JSON.stringify(e));
-    }
+    this.camPlan = await this.session.prepare(this.getUIContext().getHostContext() as common.UIAbilityContext);
   }
 
   aboutToDisappear(): void {
@@ -56,39 +48,21 @@ struct Index {
   }
 
   private async startCamera(): Promise<void> {
-    if (this.stopping !== undefined) {
-      await this.stopping; // never overlap a previous stop with a new start (shared native pipeline)
-    }
-    if (this.cameraService.isRunning() || this.previewSurfaceId.length === 0) {
+    if (this.previewSurfaceId.length === 0) {
       return;
     }
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    this.engineOn = nativeEngine.start(context);
-    try {
-      await this.cameraService.start(this.previewSurfaceId);
-    } catch (e) {
-      hilog.error(0x4D41, 'Index', 'camera start failed: %{public}s', JSON.stringify(e));
-      nativeEngine.stop(); // no frames will arrive: fall back to the Mock Engine
-      this.engineOn = false;
-    }
+    this.engineOn = await this.session.start(this.previewSurfaceId, context);
   }
 
-  private stopCamera(): Promise<void> {
-    this.stopping = this.doStopCamera();
-    return this.stopping;
-  }
-
-  private async doStopCamera(): Promise<void> {
-    if (this.cameraService.isRunning()) {
-      await this.cameraService.stop(); // stops the frame pipeline before the engine is released
-    }
-    nativeEngine.stop();
+  private async stopCamera(): Promise<void> {
+    await this.session.stop();
     this.engineOn = false;
   }
 
   onPageShow(): void {
     this.keepCameraOnHide = false;
-    if (this.previewSurfaceId.length > 0 && !this.cameraService.isRunning()) {
+    if (this.previewSurfaceId.length > 0 && !this.session.isRunning()) {
       this.startCamera();
     }
     // The caregiver may have switched profile or settings.

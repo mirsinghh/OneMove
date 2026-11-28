@@ -18,6 +18,8 @@
 // N-API bridge of the real gesture engine (docs/integration-contract.md §5).
 //   initEngine(modelPaths: string[], onEvent: (kind: number, payload: string) => void): number
 //   releaseEngine(): void
+//   calibrationStart / calibrationCapture / calibrationFinish / calibrationCancel   (calibration session)
+//   getEngineProfile(): string / setEngineProfile(json): number                     (CalibrationProfile v1)
 // The engine runs on the camera worker thread. Its events are delivered to ArkTS through a
 // napi_threadsafe_function, so onEvent always runs on the ArkTS thread:
 //   kind 0 = gesture, payload = GestureEvent JSON (contract v1)
@@ -170,6 +172,99 @@ napi_value InitEngineNapi(napi_env env, napi_callback_info info)
     return result;
 }
 
+bool GetString(napi_env env, napi_value v, std::string &out)
+{
+    size_t len = 0;
+    if (napi_get_value_string_utf8(env, v, nullptr, 0, &len) != napi_ok) {
+        return false;
+    }
+    out.assign(len, '\0');
+    size_t written = 0;
+    if (napi_get_value_string_utf8(env, v, out.data(), len + 1, &written) != napi_ok) {
+        return false;
+    }
+    out.resize(written);
+    return true;
+}
+
+napi_value MakeString(napi_env env, const std::string &s)
+{
+    napi_value v = nullptr;
+    napi_create_string_utf8(env, s.c_str(), s.size(), &v);
+    return v;
+}
+
+napi_value MakeInt(napi_env env, int32_t x)
+{
+    napi_value v = nullptr;
+    napi_create_int32(env, x, &v);
+    return v;
+}
+
+// calibrationStart(gesture: string): number   ("REST" or a gesture name; 0 = OK)
+napi_value CalibrationStartNapi(napi_env env, napi_callback_info info)
+{
+    size_t argc = 1;
+    napi_value args[1] = {nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    std::string gesture;
+    if (argc < 1 || !GetString(env, args[0], gesture)) {
+        napi_throw_type_error(env, nullptr, "calibrationStart(gesture: string) expected");
+        return nullptr;
+    }
+    return MakeInt(env, motionaccess::EngineHostStartCalibration(gesture));
+}
+
+// calibrationCapture(): { gesture, samplesCollected, quality, trackingOk }
+napi_value CalibrationCaptureNapi(napi_env env, napi_callback_info /*info*/)
+{
+    const motionaccess::CalibrationSampleResult r = motionaccess::EngineHostCaptureSample();
+    napi_value obj = nullptr;
+    napi_create_object(env, &obj);
+    napi_set_named_property(env, obj, "gesture", MakeString(env, r.gesture));
+    napi_set_named_property(env, obj, "samplesCollected", MakeInt(env, r.samplesCollected));
+    napi_value quality = nullptr;
+    napi_create_double(env, static_cast<double>(r.quality), &quality);
+    napi_set_named_property(env, obj, "quality", quality);
+    napi_value ok = nullptr;
+    napi_get_boolean(env, r.trackingOk, &ok);
+    napi_set_named_property(env, obj, "trackingOk", ok);
+    return obj;
+}
+
+// calibrationFinish(): string  (CalibrationProfile JSON, "" on error)
+napi_value CalibrationFinishNapi(napi_env env, napi_callback_info /*info*/)
+{
+    return MakeString(env, motionaccess::EngineHostFinishCalibration());
+}
+
+napi_value CalibrationCancelNapi(napi_env env, napi_callback_info /*info*/)
+{
+    motionaccess::EngineHostReset();
+    napi_value undefined = nullptr;
+    napi_get_undefined(env, &undefined);
+    return undefined;
+}
+
+napi_value GetEngineProfileNapi(napi_env env, napi_callback_info /*info*/)
+{
+    return MakeString(env, motionaccess::EngineHostGetProfile());
+}
+
+// setEngineProfile(profileJson: string): number  (0 = OK)
+napi_value SetEngineProfileNapi(napi_env env, napi_callback_info info)
+{
+    size_t argc = 1;
+    napi_value args[1] = {nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    std::string json;
+    if (argc < 1 || !GetString(env, args[0], json)) {
+        napi_throw_type_error(env, nullptr, "setEngineProfile(profileJson: string) expected");
+        return nullptr;
+    }
+    return MakeInt(env, motionaccess::EngineHostSetProfile(json));
+}
+
 napi_value ReleaseEngineNapi(napi_env env, napi_callback_info /*info*/)
 {
     motionaccess::EngineHostRelease(); // first: no more events after this returns
@@ -186,6 +281,12 @@ void RegisterEngineNapi(napi_env env, napi_value exports)
     napi_property_descriptor desc[] = {
         {"initEngine", nullptr, InitEngineNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"releaseEngine", nullptr, ReleaseEngineNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"calibrationStart", nullptr, CalibrationStartNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"calibrationCapture", nullptr, CalibrationCaptureNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"calibrationFinish", nullptr, CalibrationFinishNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"calibrationCancel", nullptr, CalibrationCancelNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"getEngineProfile", nullptr, GetEngineProfileNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"setEngineProfile", nullptr, SetEngineProfileNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
 }

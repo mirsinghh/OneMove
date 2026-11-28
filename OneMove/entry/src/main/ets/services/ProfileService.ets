@@ -8,6 +8,7 @@ const STORE = 'onemove';
 const KEY_ACTIVE = 'activeProfileId';
 const KEY_SHOW_MOCK = 'showMockPanel';
 const KEY_ROLE = 'deviceRole';
+const KEY_CALIBRATION_PREFIX = 'calibration_';
 const KEY_PAIR_CODE = 'pairingCode';
 const KEY_TARGET_HOST = 'caregiverTargetHost';
 const KEY_TARGET_CODE = 'caregiverTargetCode';
@@ -66,6 +67,26 @@ export class ProfileService {
   setMockPanelVisible(visible: boolean): void {
     this.showMock = visible;
     this.save(KEY_SHOW_MOCK, visible);
+  }
+
+  /** CalibrationProfile JSON saved after calibrating this profile on this device ('' = never calibrated). */
+  getCalibration(profileId: string): string {
+    if (this.store === undefined) {
+      return '';
+    }
+    try {
+      return this.store.getSync(KEY_CALIBRATION_PREFIX + profileId, '') as string;
+    } catch (e) {
+      return '';
+    }
+  }
+
+  setCalibration(profileId: string, json: string): void {
+    this.save(KEY_CALIBRATION_PREFIX + profileId, json);
+  }
+
+  clearCalibration(profileId: string): void {
+    this.save(KEY_CALIBRATION_PREFIX + profileId, '');
   }
 
   getRole(): DeviceRole {

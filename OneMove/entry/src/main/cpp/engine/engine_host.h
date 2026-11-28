@@ -21,6 +21,15 @@ bool EngineHostProcessFrame(const FrameView &frame);
 
 bool EngineHostActive();
 
+// Calibration and profile (thin, locked wrappers over IGestureEngine). They return kErrNotInitialized,
+// an empty result or "" when no engine is running.
+int32_t EngineHostStartCalibration(const std::string &gesture); // "REST" or a gesture name
+CalibrationSampleResult EngineHostCaptureSample();
+std::string EngineHostFinishCalibration(); // CalibrationProfile JSON, "" on error
+std::string EngineHostGetProfile();
+int32_t EngineHostSetProfile(const std::string &profileJson);
+void EngineHostReset(); // cancels any calibration session and clears tracker state
+
 void EngineHostRelease();
 
 } // namespace motionaccess

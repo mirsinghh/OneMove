@@ -95,3 +95,23 @@ export const initEngine: (modelPaths: string[], onEvent: (kind: number, payload:
 
 /** Releases the engine and stops event delivery. Idempotent. */
 export const releaseEngine: () => void;
+
+// Calibration session (engine must be running, camera feeding frames). Flow: calibrationStart('REST') +
+// several calibrationCapture() with the user still; then per gesture calibrationStart(g) + captures while
+// the user repeats it; finally calibrationFinish() returns the CalibrationProfile JSON (v1).
+export interface CalibrationSample {
+  gesture: string;
+  samplesCollected: number;
+  /** 0..1: share of frames with a face x separation from the rest pose. */
+  quality: number;
+  trackingOk: boolean;
+}
+/** 'REST' or HEAD_LEFT / HEAD_RIGHT / MOUTH_OPEN / EYES_CLOSED. Returns 0 on success. */
+export const calibrationStart: (gesture: string) => number;
+export const calibrationCapture: () => CalibrationSample;
+/** Ends the session and returns the CalibrationProfile JSON ('' on error). Does not persist it. */
+export const calibrationFinish: () => string;
+/** Aborts a calibration session and resets the gesture tracker. */
+export const calibrationCancel: () => void;
+export const getEngineProfile: () => string;
+export const setEngineProfile: (profileJson: string) => number;
