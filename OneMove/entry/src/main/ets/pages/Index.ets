@@ -3,7 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CameraPlan } from '../services/CameraService';
 import { EngineSession } from '../services/EngineSession';
 import { ActionMapper, enabledGesturesOf } from '../engine/ActionMapper';
-import { DEFAULT_MESSAGES } from '../models/Defaults';
+import { DEFAULT_MESSAGES, GRID_CENTER, SCAN_ORDER } from '../models/Defaults';
 import { ActionBinding, Actions, CareMessage, GestureEvent, NavigationModes, UserProfile } from '../models/Models';
 import { gestureBus } from '../services/GestureBus';
 import { profileService } from '../services/ProfileService';
@@ -70,7 +70,7 @@ struct Index {
     this.showMock = profileService.isMockPanelVisible();
     this.mapper = new ActionMapper(this.profile);
     this.confirming = undefined;
-    this.focus = 0;
+    this.focus = GRID_CENTER; // selection always starts at the centre tile
     this.tracking = gestureBus.isTracking();
     this.unsubscribers.push(gestureBus.onGesture((e: GestureEvent) => this.onGesture(e)));
     this.unsubscribers.push(gestureBus.onTracking((t: boolean) => {
@@ -120,9 +120,18 @@ struct Index {
     }
     this.scanTimer = setInterval(() => {
       if (!this.paused && this.tracking) {
-        this.focus = (this.focus + 1) % this.itemCount();
+        this.focus = this.nextScanFocus();
       }
     }, this.profile.scanIntervalMs);
+  }
+
+  /** Grid: centre first, then the urgent cross, then the rest (SCAN_ORDER). Confirmation: alternate. */
+  private nextScanFocus(): number {
+    if (this.confirming !== undefined) {
+      return (this.focus + 1) % this.itemCount();
+    }
+    const i = SCAN_ORDER.indexOf(this.focus);
+    return SCAN_ORDER[(i + 1) % SCAN_ORDER.length];
   }
 
   private onGesture(e: GestureEvent): void {
@@ -185,7 +194,7 @@ struct Index {
 
   private cancelConfirm(): void {
     this.confirming = undefined;
-    this.focus = 0;
+    this.focus = GRID_CENTER;
     this.restartScan();
   }
 
