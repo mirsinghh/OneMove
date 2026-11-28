@@ -71,6 +71,7 @@ static napi_value RunStaticImageNapi(napi_env env, napi_callback_info info)
     napi_create_object(env, &result);
     std::string report;
     std::vector<uint8_t> overlay;
+    int overlayW = 0, overlayH = 0;
 
     void *data = nullptr;
     size_t byteLen = 0;
@@ -91,6 +92,8 @@ static napi_value RunStaticImageNapi(napi_env env, napi_callback_info info)
         }
         report = r.report;
         overlay = std::move(r.overlayRgba);
+        overlayW = r.overlayWidth;
+        overlayH = r.overlayHeight;
     }
 
     napi_value reportVal;
@@ -104,6 +107,11 @@ static napi_value RunStaticImageNapi(napi_env env, napi_callback_info info)
         std::copy(overlay.begin(), overlay.end(), static_cast<uint8_t *>(outData));
     }
     napi_set_named_property(env, result, "overlay", overlayBuf);
+    napi_value ow, oh;
+    napi_create_int32(env, overlayW, &ow);
+    napi_create_int32(env, overlayH, &oh);
+    napi_set_named_property(env, result, "overlayWidth", ow);
+    napi_set_named_property(env, result, "overlayHeight", oh);
     return result;
 }
 

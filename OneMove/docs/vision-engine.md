@@ -98,3 +98,37 @@ incluir relleno interno. El stride que se pasa al codigo nativo sale de `byteLen
 Criterio del hito 1 (un modelo `.ms` ejecuta con una imagen estatica en el movil): cumplido.
 Pendiente para el hito 2: decodificar anclajes del detector, recorte alineado, transformar landmarks al
 frame y compararlos con una referencia (MediaPipe Python); confirmar el significado de `Identity_1/2`.
+
+## Hito 2: pipeline completo en el Pura 70 (2026-11-28)
+
+Pipeline implementado en C++ puro (`vision/face_pipeline.*`, `vision/preprocess.*`), sin dependencias de
+OpenHarmony, con los parametros copiados de las fuentes oficiales de MediaPipe (rama `master`, leidas el
+2026-11-28): `face_detector_graph.cc`, `ssd_anchors_calculator.cc`, `tensors_to_detections_calculator.cc`,
+`non_max_suppression_calculator.cc`, `detections_to_rects_calculator.cc`, `rect_transformation_calculator.cc`,
+`face_landmarks_detector_graph.cc`, `image_to_tensor_utils.cc`, `landmark_projection_calculator.cc`.
+
+| Etapa | Parametros (de las fuentes) |
+|---|---|
+| Anclajes | 4 capas, strides 8/16/16/16, min_scale 0.1484375, max_scale 0.75, offset 0.5, fixed_anchor_size, interpolated_scale_aspect_ratio 1.0 => 896 |
+| Decodificacion | formato XYWH (reverse_output_order), x/y/w/h_scale 128, 6 puntos clave, sigmoide con recorte 100 |
+| NMS | ponderado por puntuacion, IoU. Umbral 0.3 = valor por defecto de la API de tareas (NO verificado en los ficheros leidos) |
+| ROI | caja x 1.5 (sin square_long, como `face_detector_graph.cc`), rotacion = -atan2(-(y1-y0), x1-x0) con ojos 0->1 |
+| Recorte | rectangulo rotado estirado a 256x256 (keep_aspect_ratio=false), x/255 |
+| Presencia | sigmoide de la salida 1 (`Identity_1`), umbral 0.5 |
+| Proyeccion | formula de `GetRotatedSubRectToRectTransformMatrix` |
+
+Resultado con una selfie del usuario (768x1024), verificado en pantalla:
+detector score 0.969 (2.0 ms); ROI 475x475 px, rot -3.7 deg; landmarks 8.4 ms, presencia 1.000 (raw 21.6),
+`Identity_2` = 0.0001; 478 puntos dentro de la imagen. Chequeo de alineacion: angulo de la linea ojos 33->263
+en la imagen -2.2 deg frente a -3.7 deg del ROI; dy en el recorte 2.7 px sobre 103 px (1.5 deg).
+Inspeccion visual del recorte alineado ampliado: la malla sigue frente, cejas, ojos (con gafas), nariz,
+labios y mandibula.
+
+NO verificado (el criterio del hito 2 sigue abierto):
+- Comparacion numerica con una referencia (MediaPipe Python/TFLite) con la misma imagen. Requiere llevar la
+  foto al PC (decision del usuario) y arrancar Docker (Python 3.14 local no tiene tflite/mediapipe).
+- Equivalencia `.ms` vs `.tflite` con la misma entrada.
+- Pruebas unitarias en PC de la geometria (anclajes = 896, ida y vuelta de la proyeccion).
+- Varias imagenes: rotaciones grandes, rostro pequeno, sin rostro, varias caras.
+- El volcado de landmarks al hilog (`kDumpLandmarksToHilog`) esta DESACTIVADO por defecto; activarlo solo para
+  la comparacion con la referencia (datos biometricos derivados).

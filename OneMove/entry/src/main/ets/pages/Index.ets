@@ -15,6 +15,7 @@ struct Index {
   @State message: string = 'Hello World';
   @State report: string = 'Pulsa un boton para ejecutar el autotest de inferencia';
   @State preview: image.PixelMap | undefined = undefined;
+  @State previewRatio: number = 1;
 
   private runTest(modelPath: string): void {
     try {
@@ -84,9 +85,10 @@ struct Index {
         const initOpts: image.InitializationOptions = {
           srcPixelFormat: image.PixelMapFormat.RGBA_8888,
           pixelFormat: image.PixelMapFormat.RGBA_8888,
-          size: { width: 256, height: 256 }
+          size: { width: res.overlayWidth, height: res.overlayHeight }
         };
         this.preview = image.createPixelMapSync(res.overlay, initOpts);
+        this.previewRatio = res.overlayWidth / res.overlayHeight;
       }
       hilog.info(DOMAIN, 'testTag', '%{public}s', this.report);
     } catch (err) {
@@ -120,8 +122,9 @@ struct Index {
 
       if (this.preview !== undefined) {
         Image(this.preview)
-          .width('60%')
-          .aspectRatio(1)
+          .width('100%')
+          .aspectRatio(this.previewRatio)
+          .objectFit(ImageFit.Contain)
       }
 
       Scroll() {

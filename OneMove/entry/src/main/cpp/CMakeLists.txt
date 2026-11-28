@@ -17,6 +17,7 @@ add_library(entry SHARED
     vision/ms_model.cpp
     vision/ms_selftest.cpp
     vision/preprocess.cpp
+    vision/face_pipeline.cpp
     vision/static_image_test.cpp)
 
 target_link_libraries(entry PUBLIC
