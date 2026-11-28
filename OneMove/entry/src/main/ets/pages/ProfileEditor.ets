@@ -6,6 +6,7 @@ import {
 } from '../models/Models';
 import { actionLabel, gestureLabel, Palette } from '../components/Labels';
 import { profileService } from '../services/ProfileService';
+import { FormField } from '../components/FieldStyle';
 
 /** How the editor was opened: 'edit' any existing profile, 'copy' any profile, or 'new' blank one. */
 interface EditorParams {
@@ -21,27 +22,6 @@ const ACTIONS: string[] = [Actions.SELECT, Actions.NEXT_ELEMENT, Actions.PREVIOU
   Actions.PAUSE_RECOGNITION, Actions.RESUME_RECOGNITION];
 const SCAN_INTERVALS_MS: number[] = [1500, 2000, 3000, 4000];
 const SIDES: LayoutSide[] = ['center', 'left', 'right'];
-
-@Extend(TextInput)
-function inputStyle() {
-  .height(48)
-  .fontSize(16)
-  .fontColor(Palette.TEXT)
-  .placeholderColor(Palette.MUTED)
-  .backgroundColor(Palette.SURFACE)
-  .borderRadius(14)
-  .border({ width: 1, color: Palette.BORDER })
-}
-
-@Extend(TextArea)
-function areaStyle() {
-  .fontSize(16)
-  .fontColor(Palette.TEXT)
-  .placeholderColor(Palette.MUTED)
-  .backgroundColor(Palette.SURFACE)
-  .borderRadius(14)
-  .border({ width: 1, color: Palette.BORDER })
-}
 
 function formatDate(ms: number): string {
   const d = new Date(ms);
@@ -398,77 +378,59 @@ struct ProfileEditor {
 
         // ---- Who the person is ----
         this.sectionTitle('ABOUT THE PERSON')
-        this.fieldLabel('Name')
-        TextInput({ text: this.name, placeholder: 'Name of the person' })
-          .maxLength(30)
-          .inputStyle()
-          .onChange((v: string) => {
-            if (v !== this.name) {
-              this.name = v;
-              this.touch();
-            }
-          })
-        this.fieldLabel('Condition or diagnosis (optional)')
-        TextInput({ text: this.condition, placeholder: 'ALS, stroke, spinal cord injury…' })
-          .maxLength(60)
-          .inputStyle()
-          .onChange((v: string) => {
-            if (v !== this.condition) {
-              this.condition = v;
-              this.touch();
-            }
-          })
-        this.fieldLabel('Movements and limitations (optional)')
-        TextArea({ text: this.abilities, placeholder: 'What the person can do reliably, fatigue, best time of day…' })
-          .maxLength(400)
-          .height(90)
-          .areaStyle()
-          .onChange((v: string) => {
-            if (v !== this.abilities) {
-              this.abilities = v;
-              this.touch();
-            }
-          })
-        this.fieldLabel('How they communicate without the app (optional)')
-        TextArea({ text: this.communication, placeholder: 'e.g. two blinks mean "no"' })
-          .maxLength(300)
-          .height(70)
-          .areaStyle()
-          .onChange((v: string) => {
-            if (v !== this.communication) {
-              this.communication = v;
-              this.touch();
-            }
-          })
+        FormField({
+          label: 'Name', placeholder: 'Name of the person', value: this.name, maxLength: 30,
+          onValue: (v: string) => {
+            this.name = v;
+            this.touch();
+          }
+        })
+        FormField({
+          label: 'Condition or diagnosis (optional)', placeholder: 'ALS, stroke, spinal cord injury…',
+          value: this.condition, maxLength: 60,
+          onValue: (v: string) => {
+            this.condition = v;
+            this.touch();
+          }
+        })
+        FormField({
+          label: 'Movements and limitations (optional)',
+          placeholder: 'What the person can do reliably, fatigue, best time of day…',
+          value: this.abilities, multiline: true, areaHeight: 90, maxLength: 400,
+          onValue: (v: string) => {
+            this.abilities = v;
+            this.touch();
+          }
+        })
+        FormField({
+          label: 'How they communicate without the app (optional)', placeholder: 'e.g. two blinks mean "no"',
+          value: this.communication, multiline: true, areaHeight: 70, maxLength: 300,
+          onValue: (v: string) => {
+            this.communication = v;
+            this.touch();
+          }
+        })
         Row({ space: 8 }) {
-          Column({ space: 4 }) {
-            this.fieldLabel('Emergency contact')
-            TextInput({ text: this.contactName, placeholder: 'Name' })
-              .maxLength(40)
-              .inputStyle()
-              .onChange((v: string) => {
-                if (v !== this.contactName) {
-                  this.contactName = v;
-                  this.touch();
-                }
-              })
+          Column() {
+            FormField({
+              label: 'Emergency contact', placeholder: 'Name', value: this.contactName, maxLength: 40,
+              onValue: (v: string) => {
+                this.contactName = v;
+                this.touch();
+              }
+            })
           }
-          .alignItems(HorizontalAlign.Start)
           .layoutWeight(1)
-          Column({ space: 4 }) {
-            this.fieldLabel('Phone')
-            TextInput({ text: this.contactPhone, placeholder: '+34 …' })
-              .type(InputType.PhoneNumber)
-              .maxLength(20)
-              .inputStyle()
-              .onChange((v: string) => {
-                if (v !== this.contactPhone) {
-                  this.contactPhone = v;
-                  this.touch();
-                }
-              })
+          Column() {
+            FormField({
+              label: 'Phone', placeholder: '+34 …', value: this.contactPhone, maxLength: 20,
+              inputType: InputType.PhoneNumber,
+              onValue: (v: string) => {
+                this.contactPhone = v;
+                this.touch();
+              }
+            })
           }
-          .alignItems(HorizontalAlign.Start)
           .layoutWeight(1)
         }
         .width('100%')
