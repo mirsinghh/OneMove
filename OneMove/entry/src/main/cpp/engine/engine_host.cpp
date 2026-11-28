@@ -90,6 +90,12 @@ int32_t EngineHostSetVoluntaryModel(const std::string &modelJson)
     return g_engine ? g_engine->setVoluntaryModel(modelJson) : kErrNotInitialized;
 }
 
+std::string EngineHostDiagnostics()
+{
+    std::lock_guard<std::mutex> lk(g_mtx);
+    return g_engine ? g_engine->diagnosticsJson() : std::string("{}");
+}
+
 void EngineHostReset()
 {
     std::lock_guard<std::mutex> lk(g_mtx);

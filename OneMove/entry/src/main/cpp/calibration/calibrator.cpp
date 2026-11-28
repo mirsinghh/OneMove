@@ -13,7 +13,11 @@ float MinDelta(Gesture g)
         case Gesture::HeadLeft:
         case Gesture::HeadRight:
         case Gesture::HeadUp:
-        case Gesture::HeadDown: return 6.0f;   // grados
+        case Gesture::HeadDown:
+        case Gesture::HeadUpLeft:
+        case Gesture::HeadUpRight:
+        case Gesture::HeadDownLeft:
+        case Gesture::HeadDownRight: return 6.0f;   // grados
         case Gesture::WinkLeft:
         case Gesture::WinkRight: return 0.06f;  // asimetria de EAR
         case Gesture::GazeLeft:
@@ -28,6 +32,20 @@ float MinDelta(Gesture g)
 float Clamp01(float v)
 {
     return std::max(0.0f, std::min(1.0f, v));
+}
+
+// Suelo del holdMs personalizado: por debajo, un movimiento natural (un parpadeo dura ~100-400 ms) se confundiria con la orden.
+int HoldFloorMs(Gesture g)
+{
+    switch (g) {
+        case Gesture::EyesClosed: return 500;
+        case Gesture::WinkLeft:
+        case Gesture::WinkRight: return 400;
+        case Gesture::GazeLeft:
+        case Gesture::GazeRight:
+        case Gesture::GazeUp: return 300;
+        default: return 250;
+    }
 }
 
 }  // namespace
@@ -59,7 +77,7 @@ int Calibrator::Start(const std::string &name)
     if (!GestureFromName(name, &g)) return -4;
     mode_ = Mode::Gesture;
     current_ = g;
-    peaks_[static_cast<int>(g)].clear();
+    reps_[static_cast<int>(g)].clear();
     return 0;
 }
 
@@ -97,18 +115,31 @@ CaptureResult Calibrator::Capture()
     }
 
     const int gi = static_cast<int>(current_);
-    r.samplesCollected = static_cast<int>(peaks_[gi].size());
+    r.samplesCollected = static_cast<int>(reps_[gi].size());
     if (n < kMinFrames) return r;
     const bool below = GestureActivatesBelow(current_);
-    std::vector<float> vals;
-    for (const Frame *f : ok) vals.push_back(f->s[gi]);
-    std::sort(vals.begin(), vals.end());
-    // Pico robusto: el segundo valor mas extremo (descarta un unico fotograma espurio).
-    float peak;
-    if (below) peak = vals.size() >= 2 ? vals[1] : vals[0];
-    else peak = vals.size() >= 2 ? vals[vals.size() - 2] : vals[vals.size() - 1];
-    peaks_[gi].push_back(peak);
-    r.samplesCollected = static_cast<int>(peaks_[gi].size());
+
+    // Pico SOSTENIDO: sobre una ventana deslizante de kSustainMs se toma el valor menos extremo (lo que de verdad se
+    // mantiene) y de todas esas ventanas la mejor. Un espasmo de uno o dos fotogramas no cuenta.
+    bool haveSustained = false;
+    float peak = 0;
+    const int64_t t0 = ok.front()->ts;
+    for (size_t i = 0; i < ok.size(); ++i) {
+        if (ok[i]->ts - t0 < kSustainMs * 4 / 5) continue;  // aun no hay una ventana casi completa
+        float worst = ok[i]->s[gi];
+        for (size_t j = i; j-- > 0 && ok[i]->ts - ok[j]->ts < kSustainMs;) {
+            worst = below ? std::max(worst, ok[j]->s[gi]) : std::min(worst, ok[j]->s[gi]);
+        }
+        if (!haveSustained || (below ? worst < peak : worst > peak)) peak = worst;
+        haveSustained = true;
+    }
+    if (!haveSustained) {  // capturas muy cortas: el segundo valor mas extremo (descarta un unico fotograma espurio)
+        std::vector<float> vals;
+        for (const Frame *f : ok) vals.push_back(f->s[gi]);
+        std::sort(vals.begin(), vals.end());
+        if (below) peak = vals.size() >= 2 ? vals[1] : vals[0];
+        else peak = vals.size() >= 2 ? vals[vals.size() - 2] : vals[vals.size() - 1];
+    }
 
     float base, denom;
     if (HasRest()) {
@@ -119,6 +150,29 @@ CaptureResult Calibrator::Capture()
         base = d.baseline;
         denom = std::max(1e-6f, std::fabs(d.activationThreshold - d.baseline));
     }
+
+    // Cuanto tiempo mantuvo el gesto: la racha mas larga de fotogramas mas alla de la mitad entre reposo y pico.
+    const float half = base + 0.5f * (peak - base);
+    const int64_t dt = n >= 2 ? std::max<int64_t>(1, (ok.back()->ts - ok.front()->ts) / (n - 1)) : 33;
+    int64_t bestRun = 0, runStart = -1, runLast = 0;
+    for (const Frame *f : ok) {
+        const bool beyond = below ? f->s[gi] <= half : f->s[gi] >= half;
+        if (beyond && runStart >= 0 && f->ts - runLast <= 3 * dt) {
+            runLast = f->ts;
+        } else if (beyond) {
+            runStart = f->ts;
+            runLast = f->ts;
+        } else {
+            runStart = -1;
+        }
+        if (runStart >= 0) bestRun = std::max(bestRun, runLast - runStart + dt);
+    }
+    Rep rep;
+    rep.peak = peak;
+    rep.holdMs = static_cast<int>(bestRun);
+    reps_[gi].push_back(rep);
+    r.samplesCollected = static_cast<int>(reps_[gi].size());
+
     const float signedDelta = below ? (base - peak) : (peak - base);
     r.quality = tf * Clamp01(signedDelta / denom);
     return r;
@@ -131,19 +185,40 @@ void Calibrator::Finish(const GestureParams current[kGestureCount], GestureParam
         GestureParams p = current[i];
         const bool below = GestureActivatesBelow(g);
         const float dir = below ? -1.0f : 1.0f;
-        if (!peaks_[i].empty()) {
-            std::vector<float> v = peaks_[i];
-            std::sort(v.begin(), v.end());
-            const size_t m = v.size();
-            const float amp = (m % 2 == 1) ? v[m / 2] : 0.5f * (v[m / 2 - 1] + v[m / 2]);
+        if (!reps_[i].empty()) {
             const float base = HasRest() ? restMean_[i] : p.baseline;
-            const float delta = below ? (base - amp) : (amp - base);
-            const float need = std::max(MinDelta(g), HasRest() ? 3.0f * restStd_[i] : 0.0f);
+            std::vector<float> deltas;
+            std::vector<int> holds;
+            for (const Rep &r : reps_[i]) {
+                deltas.push_back(below ? (base - r.peak) : (r.peak - base));
+                holds.push_back(r.holdMs);
+            }
+            std::sort(deltas.begin(), deltas.end());
+            std::sort(holds.begin(), holds.end());
+            const size_t m = deltas.size();
+            const float median = (m % 2 == 1) ? deltas[m / 2] : 0.5f * (deltas[m / 2 - 1] + deltas[m / 2]);
+            // Repetibilidad: la amplitud no puede pasar de 1,3x la repeticion MAS DEBIL. Una persona que a veces llega a 12
+            // grados y a veces a 2 no puede usar de forma fiable un umbral pensado para 12: o se fija al nivel de su peor
+            // repeticion, o (si eso ya no se separa del reposo) el gesto se desactiva.
+            const float delta = std::min(median, 1.3f * deltas.front());
+            const float sd = HasRest() ? restStd_[i] : 0.0f;
+            const float need = std::max(MinDelta(g), 3.0f * sd);
             if (delta >= need) {
                 p.enabled = true;  // calibrado con exito (los gestos que requieren calibracion arrancan desactivados)
                 p.baseline = base;
-                p.activationThreshold = base + dir * 0.55f * delta;
-                p.releaseThreshold = base + dir * 0.30f * delta;
+                // Margen sobre el ruido en reposo: el umbral queda >= 4 sigmas (hasta el 80 % de la amplitud) por encima del
+                // reposo y la liberacion >= 2 sigmas, para que el temblor o el ruido de landmarks no lo crucen solos.
+                const float actFrac = sd > 0 ? std::max(0.55f, std::min(0.80f, 4.0f * sd / delta)) : 0.55f;
+                const float relFrac = sd > 0 ? std::max(0.30f, std::min(actFrac - 0.15f, 2.0f * sd / delta)) : 0.30f;
+                p.activationThreshold = base + dir * actFrac * delta;
+                p.releaseThreshold = base + dir * relFrac * delta;
+                // holdMs personal: si la persona solo mantiene el gesto un rato corto, el de la plantilla (300 ms) no se
+                // alcanzaria nunca. Solo se BAJA (nunca se sube: seria mas lento), con un suelo por gesto.
+                const int medHold = holds[holds.size() / 2];
+                if (medHold > 0) {
+                    const int wanted = std::max(HoldFloorMs(g), static_cast<int>(std::lround(0.6f * medHold)));
+                    p.holdMs = std::min(p.holdMs, wanted);
+                }
             } else {
                 p.enabled = false;  // no se separa del reposo con claridad: poco fiable
             }
@@ -167,7 +242,7 @@ void Calibrator::Cancel()
     for (int i = 0; i < kGestureCount; ++i) {
         restMean_[i] = 0;
         restStd_[i] = 0;
-        peaks_[i].clear();
+        reps_[i].clear();
     }
 }
 

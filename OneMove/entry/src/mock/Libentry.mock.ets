@@ -55,6 +55,9 @@ const NativeMock: Record<string, Object> = {
   'setEngineProfile': (profileJson: string) => {
     return -1;
   },
+  'getEngineDiagnostics': () => {
+    return '{}';
+  },
 };
 
 export default NativeMock;

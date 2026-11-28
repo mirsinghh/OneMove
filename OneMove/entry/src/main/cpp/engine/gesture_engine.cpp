@@ -4,7 +4,10 @@
 // Concurrencia: el puente (grupo 2) serializa todas las llamadas con un mutex y llama a processFrame siempre desde
 // el mismo hilo; este fichero no usa hilos propios. Sin almacenamiento de imagenes.
 
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
+#include <deque>
 #include <fstream>
 #include <memory>
 #include <string>
@@ -75,8 +78,17 @@ public:
         calib_.Cancel();
         noFaceFrames_ = 0;
         rotationHint_ = -1;
-        statsFrames_ = 0;
-        statsMs_ = 0;
+        homeRotation_ = -1;
+        preferredRotation_ = -1;
+        faceStreak_ = 0;
+        tiltedFrames_ = 0;
+        probing_ = false;
+        probeStep_ = 0;
+        win_ = WindowStats();
+        recent_.clear();
+        lastFaceFound_ = false;
+        lastFps_ = lastAvgMs_ = 0;
+        lastFacePct_ = 0;
         SetState(EngineState::Idle, "motor listo, esperando rostro", 0, true);
         return kOk;
     }
@@ -90,7 +102,12 @@ public:
         lf.height = f.height;
         lf.mirror = f.mirrored;
         lf.wantOverlay = false;
-        if (rotationHint_ < 0) rotationHint_ = ((f.rotationDeg % 360) + 360) % 360;
+        if (rotationHint_ < 0) {
+            rotationHint_ = ((f.rotationDeg % 360) + 360) % 360;
+            preferredRotation_ = rotationHint_;
+            OH_LOG_INFO(LOG_APP, "rotacion inicial de la camara: %{public}d (frame %{public}dx%{public}d)", rotationHint_,
+                        f.width, f.height);
+        }
         lf.rotation = rotationHint_;
         if (f.format == PixelFormat::RGBA8888) {
             lf.format = FrameFormat::kRgba;
@@ -116,14 +133,11 @@ public:
             return;
         }
 
-        // Busqueda de orientacion: sin rostro 6 fotogramas seguidos se prueba la siguiente rotacion.
-        if (r.faceFound) {
-            noFaceFrames_ = 0;
-        } else if (++noFaceFrames_ >= 6) {
-            noFaceFrames_ = 0;
-            rotationHint_ = (rotationHint_ + 90) % 360;
-            vision_->ResetTracking();  // la orientacion de la imagen cambia: la region anterior ya no vale
-        }
+        UpdateRotation(r.faceFound, r.features.rollDeg);
+        CollectStats(r);
+        lastFeatures_ = r.features;
+        lastFaceFound_ = r.faceFound;
+        lastPresence_ = r.presence;
 
         FrameObservation obs;
         obs.timestampMs = f.timestampMs;
@@ -152,13 +166,17 @@ public:
                 n.voluntary = e.voluntary;
                 // Registro de rasgos y puntuacion: material para entrenar/afinar el clasificador con datos reales.
                 OH_LOG_INFO(LOG_APP,
-                            "evento %{public}s vol=%{public}d%% f=[%{public}d %{public}d %{public}d %{public}d]%{public}s",
+                            "evento %{public}s vol=%{public}d%% f=[%{public}d %{public}d %{public}d %{public}d] worst=%{public}s%{public}s",
                             n.gesture.c_str(), static_cast<int>(e.voluntary * 100),
                             static_cast<int>(e.voluntaryFeatures.v[0] * 100),
                             static_cast<int>(e.voluntaryFeatures.v[1] * 100),
                             static_cast<int>(e.voluntaryFeatures.v[2] * 100),
                             static_cast<int>(e.voluntaryFeatures.v[3] * 100),
+                            e.voluntaryFeatures.worstSignal >= 0
+                                ? GestureName(static_cast<Gesture>(e.voluntaryFeatures.worstSignal))
+                                : "-",
                             e.voluntary < minVoluntary_ ? " DESCARTADO" : "");
+                PushRecentEvent(n.gesture, e.voluntary, e.voluntary >= minVoluntary_);
                 if (e.voluntary < minVoluntary_) continue;  // movimiento natural, no una orden
                 onGesture_(n);
             }
@@ -170,16 +188,6 @@ public:
                      f.timestampMs, false);
         }
 
-        statsMs_ += r.totalMs;
-        if (++statsFrames_ >= 120) {
-            OH_LOG_INFO(LOG_APP,
-                        "motor: %{public}d fotogramas, media %{public}d us (ultimo: conv %{public}d det %{public}d lmk %{public}d us), rot=%{public}d",
-                        statsFrames_, static_cast<int>(statsMs_ * 1000.0 / statsFrames_),
-                        static_cast<int>(r.convertMs * 1000), static_cast<int>(r.detectMs * 1000),
-                        static_cast<int>(r.landmarkMs * 1000), rotationHint_);
-            statsFrames_ = 0;
-            statsMs_ = 0;
-        }
     }
 
     int32_t startCalibration(const std::string &gesture) override
@@ -255,6 +263,54 @@ public:
         return kOk;
     }
 
+    std::string diagnosticsJson() override
+    {
+        // Solo numeros y nombres fijos (sin texto libre): no hace falta escapar nada. Sin imagenes ni landmarks.
+        char b[640];
+        std::string out;
+        std::snprintf(b, sizeof(b),
+                      "{\"state\":%d,\"faceFound\":%s,\"presence\":%.3f,\"fps\":%.1f,\"avgMs\":%.1f,\"facePct\":%d,"
+                      "\"rotation\":%d,\"home\":%d,\"voluntaryMin\":%.2f,",
+                      static_cast<int>(state_), lastFaceFound_ ? "true" : "false", static_cast<double>(lastPresence_),
+                      lastFps_, lastAvgMs_, lastFacePct_, rotationHint_, homeRotation_,
+                      static_cast<double>(minVoluntary_));
+        out += b;
+        const FaceFeatures &f = lastFeatures_;
+        std::snprintf(b, sizeof(b),
+                      "\"features\":{\"valid\":%s,\"yaw\":%.1f,\"pitch\":%.1f,\"roll\":%.1f,\"earA\":%.3f,\"earB\":%.3f,"
+                      "\"mar\":%.3f,\"gazeH\":%.2f,\"gazeV\":%.2f},",
+                      f.valid ? "true" : "false", static_cast<double>(f.yawDeg), static_cast<double>(f.pitchDeg),
+                      static_cast<double>(f.rollDeg), static_cast<double>(f.earA), static_cast<double>(f.earB),
+                      static_cast<double>(f.mar), static_cast<double>(f.gazeH), static_cast<double>(f.gazeV));
+        out += b;
+        out += "\"gestures\":[";
+        for (int i = 0; i < kGestureCount; ++i) {
+            const Gesture g = static_cast<Gesture>(i);
+            const GestureParams &p = tracker_.Params(g);
+            std::snprintf(b, sizeof(b),
+                          "%s{\"id\":\"%s\",\"enabled\":%s,\"signal\":%.3f,\"baseline\":%.3f,\"activation\":%.3f,"
+                          "\"release\":%.3f,\"state\":%d,\"holdMs\":%d,\"needsCalibration\":%s}",
+                          i == 0 ? "" : ",", GestureName(g), p.enabled ? "true" : "false",
+                          static_cast<double>(tracker_.Signal(g)), static_cast<double>(p.baseline),
+                          static_cast<double>(p.activationThreshold), static_cast<double>(p.releaseThreshold),
+                          static_cast<int>(tracker_.State(g)), p.holdMs, GestureNeedsCalibration(g) ? "true" : "false");
+            out += b;
+        }
+        out += "],\"events\":[";
+        const auto now = std::chrono::steady_clock::now();
+        bool first = true;
+        for (auto it = recent_.rbegin(); it != recent_.rend(); ++it) {  // el mas reciente primero
+            const long long ageMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - it->at).count();
+            std::snprintf(b, sizeof(b), "%s{\"id\":\"%s\",\"voluntary\":%.2f,\"delivered\":%s,\"ageMs\":%lld}",
+                          first ? "" : ",", it->gesture.c_str(), static_cast<double>(it->voluntary),
+                          it->delivered ? "true" : "false", ageMs);
+            out += b;
+            first = false;
+        }
+        out += "]}";
+        return out;
+    }
+
     void reset() override
     {
         tracker_.Reset();
@@ -271,6 +327,147 @@ public:
     }
 
 private:
+    // Orientacion del fotograma. La camara frontal de un telefono entrega siempre la misma rotacion, asi que en cuanto
+    // hay una cara estable (kLockStreak fotogramas seguidos) esa rotacion se da por buena ("home"). Si luego se pierde la
+    // cara (el paciente se mueve, una mano tapa la camara...) se sigue con la rotacion buena casi todo el tiempo y solo se
+    // sondea brevemente otra de vez en cuando, para no tardar en reenganchar cuando la cara vuelve. Antes se giraba cada
+    // 6 fotogramas sin cara: al volver la cara se tardaba hasta ~0,6 s en recuperarla.
+    //
+    // "Cara" no basta para fijar la rotacion: el modelo de landmarks alinea la cara con la rotacion de su region, asi
+    // que da landmarks correctos aunque la imagen llegue de lado o boca abajo, y el detector (BlazeFace) a veces
+    // tambien. Pero con la cara de lado el detector pierde mucho recall y no reengancha al girar la cabeza. Por eso la
+    // rotacion solo se fija si la cara sale DERECHA (inclinacion de la linea de los ojos < kUprightDeg); si sale inclinada
+    // se prueba la siguiente rotacion. Con la rotacion fijada, una inclinacion sostenida (paciente tumbado de lado)
+    // vuelve a abrir la busqueda para realinear la imagen con la cara.
+    void UpdateRotation(bool faceFound, float rollDeg)
+    {
+        constexpr int kLockStreak = 5;       // fotogramas seguidos con cara derecha para fiarse de la orientacion
+        constexpr int kHomeDwell = 45;       // sin cara: fotogramas en la rotacion buena antes de sondear otra (~1,5 s)
+        constexpr int kProbeDwell = 6;       // fotogramas por rotacion sondeada, o por rotacion mientras no hay "home"
+        constexpr int kTiltedDwell = 8;      // cara hallada pero inclinada, aun sin fijar: fotogramas antes de rotar
+        constexpr int kRelockFrames = 90;    // con rotacion fijada: inclinacion sostenida (~3 s) que reabre la busqueda
+        constexpr float kUprightDeg = 35.0f;
+        constexpr float kTiltedDeg = 50.0f;
+        if (faceFound) {
+            noFaceFrames_ = 0;
+            const float tilt = std::fabs(rollDeg);
+            const bool locked = homeRotation_ >= 0 && !probing_ && homeRotation_ == rotationHint_;
+            if (locked) {
+                if (tilt >= kTiltedDeg) {
+                    if (++tiltedFrames_ >= kRelockFrames) {
+                        homeRotation_ = -1;
+                        tiltedFrames_ = 0;
+                        faceStreak_ = 0;
+                        OH_LOG_INFO(LOG_APP, "cara inclinada de forma sostenida (%{public}d grados): se reabre la busqueda",
+                                    static_cast<int>(tilt));
+                    }
+                } else {
+                    tiltedFrames_ = 0;
+                }
+                return;
+            }
+            if (tilt < kUprightDeg) {
+                tiltedFrames_ = 0;
+                if (++faceStreak_ >= kLockStreak) {
+                    homeRotation_ = rotationHint_;
+                    preferredRotation_ = rotationHint_;
+                    probing_ = false;
+                    OH_LOG_INFO(LOG_APP, "orientacion fijada: rot=%{public}d (inclinacion %{public}d)", rotationHint_,
+                                static_cast<int>(tilt));
+                }
+            } else {
+                faceStreak_ = 0;
+                if (++tiltedFrames_ >= kTiltedDwell) {
+                    tiltedFrames_ = 0;
+                    rotationHint_ = (rotationHint_ + 90) % 360;
+                    vision_->ResetTracking();
+                }
+            }
+            return;
+        }
+        tiltedFrames_ = 0;
+        faceStreak_ = 0;
+        // Sin cara se pasa casi todo el tiempo en la rotacion "preferida": la que indica la camara al arrancar, o la
+        // ultima confirmada con una cara derecha. Las otras tres solo se sondean un momento de vez en cuando.
+        const bool atPreferred = preferredRotation_ >= 0 && rotationHint_ == preferredRotation_;
+        const int dwell = atPreferred ? kHomeDwell : kProbeDwell;
+        if (++noFaceFrames_ < dwell) return;
+        noFaceFrames_ = 0;
+        if (preferredRotation_ < 0) {
+            rotationHint_ = (rotationHint_ + 90) % 360;  // sin ninguna pista: se prueban todas
+        } else if (atPreferred) {
+            probeStep_ = probeStep_ % 3 + 1;  // 1..3: las tres rotaciones distintas de la preferida
+            rotationHint_ = (preferredRotation_ + 90 * probeStep_) % 360;
+            probing_ = true;
+        } else {
+            rotationHint_ = preferredRotation_;
+            probing_ = false;
+        }
+        vision_->ResetTracking();  // la orientacion de la imagen cambia: la region anterior ya no vale
+    }
+
+    // Metricas por ventana de ~2 s: FPS del motor (fotogramas procesados por segundo), % con cara, cuantas veces
+    // hubo que usar el detector, cuantas se perdio el seguimiento y la presencia minima. Sirven para medir mejoras.
+    struct WindowStats {
+        int frames = 0, faceFrames = 0, detectorRuns = 0, trackingLosses = 0;
+        double sumMs = 0, maxMs = 0, sumTilt = 0;
+        float minPresence = 1.0f;      // presencia minima entre los fotogramas CON cara
+        float minLostPresence = 1.0f;  // presencia minima entre los fotogramas donde el modelo de landmarks corrio y se rechazo
+        std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    };
+
+    struct RecentEvent {
+        std::string gesture;
+        float voluntary = 0;
+        bool delivered = false;
+        std::chrono::steady_clock::time_point at;
+    };
+
+    // Ultimos eventos (tambien los descartados por el filtro voluntario) para la pantalla de diagnostico.
+    void PushRecentEvent(const std::string &gesture, float voluntary, bool delivered)
+    {
+        constexpr size_t kMaxRecent = 8;
+        RecentEvent e;
+        e.gesture = gesture;
+        e.voluntary = voluntary;
+        e.delivered = delivered;
+        e.at = std::chrono::steady_clock::now();
+        recent_.push_back(e);
+        while (recent_.size() > kMaxRecent) recent_.pop_front();
+    }
+
+    void CollectStats(const LiveResult &r)
+    {
+        ++win_.frames;
+        if (r.faceFound) {
+            ++win_.faceFrames;
+            win_.sumTilt += std::fabs(r.features.rollDeg);
+            win_.minPresence = std::min(win_.minPresence, r.presence);
+        } else if (r.presence > 0.0f) {
+            win_.minLostPresence = std::min(win_.minLostPresence, r.presence);
+        }
+        if (r.usedDetector) ++win_.detectorRuns;
+        if (r.lostTracking) ++win_.trackingLosses;
+        win_.sumMs += r.totalMs;
+        win_.maxMs = std::max(win_.maxMs, r.totalMs);
+        const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - win_.start).count();
+        if (secs < 2.0) return;
+        lastFps_ = static_cast<float>(win_.frames / secs);
+        lastAvgMs_ = win_.frames > 0 ? static_cast<float>(win_.sumMs / win_.frames) : 0.0f;
+        lastFacePct_ = win_.frames > 0 ? win_.faceFrames * 100 / win_.frames : 0;
+        OH_LOG_INFO(LOG_APP,
+                    "stats: fps=%{public}d.%{public}d frames=%{public}d face=%{public}d%% det=%{public}d lost=%{public}d "
+                    "avg=%{public}dus max=%{public}dus presMin=%{public}d%% rejPres=%{public}d%% tilt=%{public}d rot=%{public}d home=%{public}d",
+                    static_cast<int>(win_.frames / secs), static_cast<int>(win_.frames * 10 / secs) % 10, win_.frames,
+                    win_.frames > 0 ? win_.faceFrames * 100 / win_.frames : 0, win_.detectorRuns, win_.trackingLosses,
+                    win_.frames > 0 ? static_cast<int>(win_.sumMs * 1000.0 / win_.frames) : 0,
+                    static_cast<int>(win_.maxMs * 1000.0), win_.faceFrames > 0 ? static_cast<int>(win_.minPresence * 100) : -1,
+                    win_.minLostPresence < 1.0f ? static_cast<int>(win_.minLostPresence * 100) : -1,
+                    win_.faceFrames > 0 ? static_cast<int>(win_.sumTilt / win_.faceFrames) : -1, rotationHint_,
+                    homeRotation_);
+        win_ = WindowStats();
+    }
+
     void SetState(EngineState s, const std::string &msg, int64_t ts, bool force)
     {
         if (!force && s == state_) return;
@@ -294,9 +491,21 @@ private:
     std::vector<GestureEventOut> events_;
     int noFaceFrames_ = 0;
     int rotationHint_ = -1;
+    int homeRotation_ = -1;       // rotacion confirmada con una cara DERECHA y estable (-1: aun no)
+    int preferredRotation_ = -1;  // rotacion en la que se espera a la cara: la de la camara al arrancar o "home"
+    int faceStreak_ = 0;
+    int tiltedFrames_ = 0;
+    bool probing_ = false;   // sin cara: se esta sondeando una rotacion distinta de "home"
+    int probeStep_ = 0;
+    WindowStats win_;
+    // Ultima medicion, para diagnosticsJson().
+    FaceFeatures lastFeatures_;
+    bool lastFaceFound_ = false;
+    float lastPresence_ = 0;
+    float lastFps_ = 0, lastAvgMs_ = 0;
+    int lastFacePct_ = 0;
+    std::deque<RecentEvent> recent_;
     float minVoluntary_ = 0.35f;  // filtro conservador por defecto: un temblor o un gesto debil no debe perderse
-    int statsFrames_ = 0;
-    double statsMs_ = 0;
 };
 
 }  // namespace

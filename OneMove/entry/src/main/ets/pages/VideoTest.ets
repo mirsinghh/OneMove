@@ -4,6 +4,8 @@ import { camera } from '@kit.CameraKit';
 import { image } from '@kit.ImageKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import testNapi from 'libentry.so';
+import { Palette } from '../components/Labels';
+import { AppButton, SectionLabel } from '../components/Ui';
 
 const DOMAIN = 0x0000;
 const TAG = 'VideoTest';
@@ -15,7 +17,7 @@ const TAG = 'VideoTest';
 @Entry
 @Component
 struct VideoTest {
-  @State status: string = 'Pulsa Iniciar';
+  @State status: string = 'Tap Start';
   @State stats: string = '';
   @State running: boolean = false;
   @State frame: image.PixelMap | undefined = undefined;
@@ -59,11 +61,11 @@ struct VideoTest {
     }
     try {
       const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      this.status = 'Pidiendo permiso de camara...';
+      this.status = 'Requesting camera permission…';
       const perms: Permissions[] = ['ohos.permission.CAMERA'];
       const res = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(ctx, perms);
       if (res.authResults[0] !== 0) {
-        this.status = 'Permiso de camara DENEGADO';
+        this.status = 'Camera permission denied';
         return;
       }
 
@@ -86,7 +88,7 @@ struct VideoTest {
         }
       }
       if (device === undefined) {
-        this.status = 'No hay camara frontal';
+        this.status = 'No front camera found';
         return;
       }
 
@@ -113,7 +115,7 @@ struct VideoTest {
         }
       }
       if (chosen === undefined) {
-        this.status = 'Sin perfil de preview YUV_420_SP <= 640 (ver hilog)';
+        this.status = 'No YUV_420_SP preview profile up to 640 px (see hilog)';
         return;
       }
       this.log('perfil elegido ' + chosen.size.width + 'x' + chosen.size.height);
@@ -138,7 +140,7 @@ struct VideoTest {
       }
       this.log('createImageReceiver intentos -> ' + attempts.join(' | '));
       if (created === undefined) {
-        this.status = 'No se pudo crear ImageReceiver: ' + attempts.join(' | ');
+        this.status = 'Could not create the ImageReceiver: ' + attempts.join(' | ');
         return;
       }
       const receiver: image.ImageReceiver = created;
@@ -177,10 +179,10 @@ struct VideoTest {
       });
       await session.start();
       this.running = true;
-      this.status = 'En marcha: ' + size.width + 'x' + size.height;
+      this.status = 'Running: ' + size.width + 'x' + size.height;
     } catch (err) {
       const be = err as BusinessError;
-      this.status = 'EXCEPCION en ' + this.step + ': code=' + be.code + ' ' + be.message;
+      this.status = 'Exception in ' + this.step + ': code=' + be.code + ' ' + be.message;
       hilog.error(DOMAIN, TAG, '%{public}s', this.status);
       await this.stop();
     }
@@ -275,13 +277,13 @@ struct VideoTest {
           this.winFaces++;
         }
         const lines: string[] = [];
-        lines.push('rot=' + this.rotation + ' espejo=' + this.mirror + ' swapUV=' + this.swapUV);
+        lines.push('rot=' + this.rotation + ' mirror=' + this.mirror + ' swapUV=' + this.swapUV);
         if (r.faceFound) {
-          lines.push('rostro score=' + r.faceScore.toFixed(2) + ' presencia=' + r.presence.toFixed(2));
+          lines.push('face score=' + r.faceScore.toFixed(2) + ' presence=' + r.presence.toFixed(2));
           lines.push('roll=' + r.rollDeg.toFixed(1) + ' yaw=' + r.yawDeg.toFixed(1) + ' EARa=' + r.earA.toFixed(2) +
             ' EARb=' + r.earB.toFixed(2) + ' MAR=' + r.mar.toFixed(2));
-          lines.push('IZQ=' + (r.headLeft ? 'SI' : 'no') + ' DER=' + (r.headRight ? 'SI' : 'no') + ' BOCA=' +
-            (r.mouthOpen ? 'SI' : 'no') + ' OJOS=' + (r.eyesClosed ? 'SI' : 'no') + '  (umbrales PROVISIONALES)');
+          lines.push('LEFT=' + (r.headLeft ? 'yes' : 'no') + ' RIGHT=' + (r.headRight ? 'yes' : 'no') + ' MOUTH=' +
+            (r.mouthOpen ? 'yes' : 'no') + ' EYES=' + (r.eyesClosed ? 'yes' : 'no') + '  (provisional thresholds)');
         } else {
           lines.push(r.status);
         }
@@ -293,17 +295,17 @@ struct VideoTest {
       if (now - this.winStart >= 1000 && this.winFrames > 0) {
         const secs: number = (now - this.winStart) / 1000;
         const n: number = this.winFrames;
-        this.stats = 'FPS=' + (n / secs).toFixed(1) + ' (llegan ' + (this.arrived / secs).toFixed(1) + '/s) nativo ' +
+        this.stats = 'FPS=' + (n / secs).toFixed(1) + ' (arriving ' + (this.arrived / secs).toFixed(1) + '/s) native ' +
         (this.winTotal / n).toFixed(1) + ' ms [conv ' + (this.winConvert / n).toFixed(1) + ' det ' +
-        (this.winDetect / n).toFixed(1) + ' lmk ' + (this.winLandmark / n).toFixed(1) + '] ciclo JS ' +
-        (this.winLoop / n).toFixed(1) + ' ms, con rostro ' + this.winFaces + '/' + n;
+        (this.winDetect / n).toFixed(1) + ' lmk ' + (this.winLandmark / n).toFixed(1) + '] JS loop ' +
+        (this.winLoop / n).toFixed(1) + ' ms, with face ' + this.winFaces + '/' + n;
         this.log(this.stats);
         this.winStart = now;
         this.resetWindow();
       }
     } catch (err) {
       const be = err as BusinessError;
-      this.status = 'EXCEPCION frame en ' + this.fstep + ': code=' + be.code + ' ' + be.message;
+      this.status = 'Frame exception in ' + this.fstep + ': code=' + be.code + ' ' + be.message;
       this.errCount++;
       if (this.errCount <= 3) {
         hilog.error(DOMAIN, TAG, '%{public}s', this.status);
@@ -360,56 +362,92 @@ struct VideoTest {
   }
 
   build() {
-    Column({ space: 8 }) {
-      Row({ space: 8 }) {
-        Button(this.running ? 'Parar' : 'Iniciar')
-          .onClick(() => {
+    Scroll() {
+      Column({ space: 12 }) {
+        Text('Live face test')
+          .fontSize(30)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.TEXT)
+        Text('Front camera to native engine, with the face mesh drawn on the frame. Used to measure frame rate and ' +
+          'latency. Nothing is stored.')
+          .fontSize(14)
+          .fontColor(Palette.MUTED)
+
+        AppButton({
+          label: this.running ? 'Stop' : 'Start', kind: this.running ? 'danger' : 'primary',
+          onTap: () => {
             if (this.running) {
               this.stop();
             } else {
               this.start();
             }
-          })
-        Button('Rot ' + this.rotation)
-          .onClick(() => {
-            this.autoRotate = false;
-            this.rotation = (this.rotation + 90) % 360;
-          })
-        Button(this.autoRotate ? 'Auto: SI' : 'Auto: no')
-          .onClick(() => {
-            this.autoRotate = !this.autoRotate;
-          })
-      }
+          }
+        })
 
-      Row({ space: 8 }) {
-        Button(this.mirror ? 'Espejo: SI' : 'Espejo: no')
-          .onClick(() => {
-            this.mirror = !this.mirror;
-          })
-        Button(this.swapUV ? 'U/V: cambiados' : 'U/V: normal')
-          .onClick(() => {
-            this.swapUV = !this.swapUV;
-          })
-      }
+        if (this.frame !== undefined) {
+          Image(this.frame)
+            .width('100%')
+            .aspectRatio(this.ratio)
+            .objectFit(ImageFit.Contain)
+            .borderRadius(20)
+        }
 
-      if (this.frame !== undefined) {
-        Image(this.frame)
-          .width('100%')
-          .aspectRatio(this.ratio)
-          .objectFit(ImageFit.Contain)
-      }
+        SectionLabel({ text: 'FRAME ORIENTATION' })
+        Column({ space: 10 }) {
+          AppButton({
+            label: `Rotation ${this.rotation}°`, kind: 'secondary',
+            onTap: () => {
+              this.autoRotate = false;
+              this.rotation = (this.rotation + 90) % 360;
+            }
+          })
+          AppButton({
+            label: this.autoRotate ? 'Auto rotation: on' : 'Auto rotation: off', kind: 'secondary',
+            onTap: () => {
+              this.autoRotate = !this.autoRotate;
+            }
+          })
+          AppButton({
+            label: this.mirror ? 'Mirror: on' : 'Mirror: off', kind: 'secondary',
+            onTap: () => {
+              this.mirror = !this.mirror;
+            }
+          })
+          AppButton({
+            label: this.swapUV ? 'U/V planes: swapped' : 'U/V planes: normal', kind: 'secondary',
+            onTap: () => {
+              this.swapUV = !this.swapUV;
+            }
+          })
+        }
 
-      Text(this.stats)
-        .fontSize(12)
-        .fontFamily('monospace')
+        SectionLabel({ text: 'MEASUREMENTS' })
+        Column({ space: 8 }) {
+          Text(this.stats.length > 0 ? this.stats : 'Waiting for frames…')
+            .fontSize(12)
+            .fontFamily('monospace')
+            .fontColor(Palette.TEXT)
+            .width('100%')
+          Text(this.status)
+            .fontSize(12)
+            .fontFamily('monospace')
+            .fontColor(Palette.MUTED)
+            .width('100%')
+        }
+        .alignItems(HorizontalAlign.Start)
         .width('100%')
-      Text(this.status)
-        .fontSize(12)
-        .fontFamily('monospace')
-        .width('100%')
+        .padding(16)
+        .backgroundColor(Palette.SURFACE)
+        .borderRadius(20)
+
+        AppButton({ label: 'Back', kind: 'secondary', onTap: () => this.getUIContext().getRouter().back() })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .padding({ left: 16, right: 16, top: 52, bottom: 28 })
     }
     .width('100%')
     .height('100%')
-    .padding(12)
+    .align(Alignment.TopStart)
+    .backgroundColor(Palette.BG)
   }
 }

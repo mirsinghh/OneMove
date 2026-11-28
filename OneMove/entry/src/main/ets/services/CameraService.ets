@@ -6,7 +6,7 @@ import native from 'libentry.so';
 
 const DOMAIN = 0x4D41;
 const TAG = 'CameraService';
-// Battery: one small stream size for both preview and analysis, capped at 30 fps.
+// Battery: one small stream size (640x360) for both preview and analysis; frame rate locked near 30 fps below.
 const TARGET_WIDTH = 640;
 const TARGET_HEIGHT = 360;
 const TARGET_FPS = 30;
@@ -115,16 +115,51 @@ export class CameraService {
       this.session.addOutput(this.previewOutput);
       this.session.addOutput(this.analysisOutput);
       await this.session.commitConfig();
-      this.capFrameRate(this.previewOutput);
-      this.capFrameRate(this.analysisOutput);
       await this.session.start();
       this.running = true;
+      this.lockFrameRate();
       hilog.info(DOMAIN, TAG, 'camera started');
     } catch (e) {
       const err = e as BusinessError;
       hilog.error(DOMAIN, TAG, 'start failed: %{public}d %{public}s', err.code, err.message);
       await this.stop();
       throw new Error(`Camera start failed (${err.code}): ${err.message}`);
+    }
+  }
+
+  /**
+   * Asks for a constant frame rate (as close to 30 fps as the camera supports). By default the camera may lower the
+   * rate to 15 fps in dim light to lengthen the exposure, which halves the engine's frame rate and slows every gesture.
+   * Best effort: an unsupported range or a conflict only logs a warning.
+   */
+  private lockFrameRate(): void {
+    const outputs: (camera.PreviewOutput | undefined)[] = [this.analysisOutput, this.previewOutput];
+    for (const out of outputs) {
+      if (out === undefined) {
+        continue;
+      }
+      try {
+        const ranges: camera.FrameRateRange[] = out.getSupportedFrameRates();
+        let best: camera.FrameRateRange | undefined = undefined;
+        for (const r of ranges) {
+          if (r.max > TARGET_FPS || r.max < 24) {
+            continue;
+          }
+          if (best === undefined || r.max > best.max || (r.max === best.max && r.min > best.min)) {
+            best = r;
+          }
+        }
+        hilog.info(DOMAIN, TAG, 'frame rates: %{public}s',
+          ranges.map((r: camera.FrameRateRange) => `${r.min}-${r.max}`).join(','));
+        if (best !== undefined) {
+          out.setFrameRate(best.min, best.max);
+          const active = out.getActiveFrameRate();
+          hilog.info(DOMAIN, TAG, 'frame rate set %{public}d-%{public}d, active %{public}d-%{public}d',
+            best.min, best.max, active.min, active.max);
+        }
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, 'frame rate not set: %{public}s', JSON.stringify(e));
+      }
     }
   }
 
@@ -159,31 +194,6 @@ export class CameraService {
     // Stop native receiver last, after the camera stopped producing frames into it.
     native.stopFramePipeline();
     hilog.info(DOMAIN, TAG, 'camera stopped');
-  }
-
-  /** Caps a stream at TARGET_FPS within what the device supports. Best effort: logs and continues on failure. */
-  private capFrameRate(output: camera.PreviewOutput): void {
-    try {
-      const ranges = output.getSupportedFrameRates();
-      if (ranges.length === 0) {
-        return;
-      }
-      const fits = ranges.filter((r: camera.FrameRateRange) => r.min <= TARGET_FPS && r.max >= TARGET_FPS);
-      if (fits.length > 0) {
-        output.setFrameRate(TARGET_FPS, TARGET_FPS);
-      } else {
-        // No range contains 30: take the highest max that stays below it.
-        const below = ranges.filter((r: camera.FrameRateRange) => r.max < TARGET_FPS)
-          .sort((a: camera.FrameRateRange, b: camera.FrameRateRange) => b.max - a.max);
-        if (below.length === 0) {
-          return;
-        }
-        output.setFrameRate(below[0].min, below[0].max);
-      }
-      hilog.info(DOMAIN, TAG, 'frame rate capped (target %{public}d fps)', TARGET_FPS);
-    } catch (e) {
-      hilog.warn(DOMAIN, TAG, 'frame rate not set: %{public}s', JSON.stringify(e));
-    }
   }
 
   isRunning(): boolean {

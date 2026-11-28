@@ -47,6 +47,8 @@ struct LiveFrame {
 struct LiveResult {
     bool ok = false;           // false: error de entrada (ver status)
     bool faceFound = false;
+    bool usedDetector = false;  // se ejecuto el detector en este fotograma (no habia seguimiento)
+    bool lostTracking = false;  // el seguimiento por landmarks perdio la cara en este fotograma
     std::string status;
     double convertMs = 0, detectMs = 0, landmarkMs = 0, totalMs = 0;
     float faceScore = 0, presence = 0;

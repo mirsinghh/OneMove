@@ -294,6 +294,12 @@ napi_value SetVoluntaryModelNapi(napi_env env, napi_callback_info info)
     return MakeInt(env, motionaccess::EngineHostSetVoluntaryModel(json));
 }
 
+// getEngineDiagnostics(): string  (live snapshot JSON for the Camera diagnostics screen, "{}" without engine)
+napi_value GetEngineDiagnosticsNapi(napi_env env, napi_callback_info /*info*/)
+{
+    return MakeString(env, motionaccess::EngineHostDiagnostics());
+}
+
 napi_value ReleaseEngineNapi(napi_env env, napi_callback_info /*info*/)
 {
     motionaccess::EngineHostRelease(); // first: no more events after this returns
@@ -318,6 +324,7 @@ void RegisterEngineNapi(napi_env env, napi_value exports)
         {"setVoluntaryModel", nullptr, SetVoluntaryModelNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"getEngineProfile", nullptr, GetEngineProfileNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"setEngineProfile", nullptr, SetEngineProfileNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"getEngineDiagnostics", nullptr, GetEngineDiagnosticsNapi, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
 }

@@ -18,6 +18,14 @@
 //   HEAD_UP / HEAD_DOWN    : inclinacion estimada de la cabeza en GRADOS hacia arriba / abajo. Su reposo depende de
 //                            la persona y del angulo del telefono, asi que NO tienen umbral fiable sin calibrar
 //                            (GestureNeedsCalibration): el motor los arranca desactivados.
+//   HEAD_UP_LEFT / UP_RIGHT / DOWN_LEFT / DOWN_RIGHT : diagonales, en GRADOS = el MENOR de los dos componentes
+//                            (p. ej. UP_LEFT = min(HEAD_LEFT, HEAD_UP)): solo se activa si ambos ejes pasan el umbral. Arrancan
+//                            desactivados (dependen del reposo de la inclinacion). Mientras una diagonal esta pendiente o
+//                            confirmada, los gestos de eje que la componen esperan o se consumen en silencio, de modo que un
+//                            solo movimiento da un solo evento.
+// UNA SENAL A LA VEZ: mientras un gesto esta en curso (candidato o confirmado) ningun otro puede empezar. Gana el que empezo antes
+// y, si dos empiezan en el mismo fotograma, el que mas supera su umbral. Un gesto bloqueado queda desarmado: debe volver a verse
+// en reposo antes de poder disparar (no sale como eco cuando termina el otro).
 // Los valores por defecto son PROVISIONALES: salen de pruebas informales, no de una poblacion.
 
 #include <cstdint>
@@ -32,9 +40,11 @@ namespace motionaccess {
 
 enum class Gesture : int {
     HeadLeft = 0, HeadRight = 1, MouthOpen = 2, EyesClosed = 3, HeadUp = 4, HeadDown = 5,
-    WinkLeft = 6, WinkRight = 7, GazeLeft = 8, GazeRight = 9, GazeUp = 10
+    WinkLeft = 6, WinkRight = 7, GazeLeft = 8, GazeRight = 9, GazeUp = 10,
+    // Diagonales de la cabeza: giro lateral Y inclinacion a la vez. Senal = min(componente horizontal, vertical).
+    HeadUpLeft = 11, HeadUpRight = 12, HeadDownLeft = 13, HeadDownRight = 14
 };
-constexpr int kGestureCount = 11;
+constexpr int kGestureCount = 15;
 
 const char *GestureName(Gesture g);                         // "HEAD_LEFT", ...
 bool GestureFromName(const std::string &name, Gesture *g);  // false si no se conoce
@@ -102,6 +112,12 @@ public:
     static constexpr int kHistoryMs = 5000;        // ventana de senal suavizada que se conserva
     static constexpr int kOnsetWindowMs = 3000;    // "inicios recientes" del mismo gesto
     static constexpr int kLostGraceMs = 400;   // un fallo suelto del detector no pausa los gestos
+    // Repeticion sin volver al reposo (gestos de eje de la cabeza): bajada y subida >= max(5 grados, 30 % de la amplitud), y
+    // al menos 0,4 s desde el evento anterior.
+    static constexpr float kRepeatMinDepth = 5.0f;
+    static constexpr float kRepeatDepthFrac = 0.30f;
+    static constexpr int kRepeatMinMs = 400;
+    static constexpr int kRearmAfterLossMs = 2000;  // sin rostro mas que esto: cada gesto debe volver a verse en reposo
     static constexpr float kEmaTauMs = 50.0f;  // constante de tiempo del EMA (independiente del FPS)
     static constexpr int kMaxGapMs = 500;      // un hueco mayor reinicia el filtro
 
@@ -111,6 +127,16 @@ private:
         int64_t startMs = 0;      // inicio del candidato
         int64_t releasedMs = 0;   // cuando paso a cooldown
         float peak = 0;           // valor mas extremo desde el inicio
+        // Un gesto solo puede empezar despues de ver su senal EN REPOSO (lado "liberado") desde que hay seguimiento. Evita
+        // eventos fantasma cuando el rostro aparece, o se recupera tras perderlo, con la cabeza ya girada o los ojos ya
+        // cerrados: no hubo ningun movimiento, solo una primera observacion ya "activa".
+        bool armed = false;
+        // Repeticion sin volver al reposo (solo gestos de eje de la cabeza): tras la bajada clara de la senal y una nueva
+        // subida se cuenta otro gesto aunque nunca se cruzara el umbral de liberacion (dos giros seguidos a la derecha).
+        bool inDip = false;
+        float valley = 0;         // valor menos activo desde el pico, mientras dura la bajada
+        int64_t valleyMs = 0;
+        int64_t lastEventMs = 0;  // ultimo evento de este gesto (confirmacion o repeticion)
     };
 
     struct HistoryFrame {
@@ -118,7 +144,12 @@ private:
         float s[kGestureCount] = {};
     };
 
-    void Step(int idx, float value, int64_t ts, std::vector<GestureEventOut> *events);
+    // `allowStart`: false si otro gesto esta en curso (o gana el empate este fotograma): este no puede empezar.
+    void Step(int idx, float value, int64_t ts, std::vector<GestureEventOut> *events, bool allowStart);
+    // Crea el evento de `idx` con los rasgos de la ventana desde `st.startMs`.
+    GestureEventOut MakeEvent(int idx, const PerGesture &st, int64_t ts) const;
+    // true si alguna diagonal ACTIVADA que contiene al gesto de eje `g` esta en el estado `s`.
+    bool DiagonalIn(Gesture g, GestureState s) const;
     VoluntaryFeatures VoluntaryFeaturesFor(int idx, const PerGesture &s, int64_t ts) const;
 
     GestureParams params_[kGestureCount];

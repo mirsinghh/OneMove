@@ -12,7 +12,13 @@ namespace motionaccess {
 namespace {
 
 constexpr int kWorkMaxSide = 640;          // lado mayor del fotograma de trabajo (y de la superposicion)
-constexpr float kMinFaceScore = 0.5f;      // igual que la prueba estatica
+// Umbrales con histeresis. El detector solo propone una region; quien confirma que hay cara es el modelo de landmarks
+// (presencia), asi que el detector puede ser permisivo (rostros algo girados). Una vez que se sigue la cara, basta una
+// presencia menor para mantenerla: al girar la cabeza el modelo baja de 0,5 aunque los landmarks aun sean utiles, y
+// con 0,5 el seguimiento se perdia y el detector no reenganchaba un rostro de perfil.
+constexpr float kDetectScore = 0.35f;      // puntuacion minima del detector para proponer una region
+constexpr float kMinFaceScore = 0.5f;      // presencia minima para ACEPTAR una cara nueva
+constexpr float kTrackKeepScore = 0.35f;   // presencia minima para MANTENER una cara ya seguida
 constexpr float kNmsIouThreshold = 0.3f;   // igual que la prueba estatica (no verificado en las fuentes leidas)
 constexpr float kRoiScale = 1.5f;
 constexpr int kModelThreads = 2;  // medido en el telefono: 4 hilos va PEOR (compiten con la camara y la vista previa)
@@ -240,7 +246,7 @@ bool LiveEngine::DetectFace(const uint8_t *rgba, int W, int H, int stride, const
     }
     FaceDetection face;
     if (!DecodeBestFace(static_cast<const float *>(detector_.Output(regIdx)),
-                        static_cast<const float *>(detector_.Output(clsIdx)), anchors_, kMinFaceScore,
+                        static_cast<const float *>(detector_.Output(clsIdx)), anchors_, kDetectScore,
                         kNmsIouThreshold, &face)) {
         return false;
     }
@@ -278,6 +284,7 @@ LiveResult LiveEngine::Process(const LiveFrame &frame)
     RotatedRect roi;
     bool usedTracking = false;
     int ptsIdx = -1;
+    bool accepted = false;
     std::vector<int> scalarIdx;
     for (int attempt = 0; attempt < 2; ++attempt) {
         if (tracking_) {
@@ -285,6 +292,7 @@ LiveResult LiveEngine::Process(const LiveFrame &frame)
             usedTracking = true;
         } else {
             usedTracking = false;
+            res.usedDetector = true;
             if (!DetectFace(rgba, W, H, stride, letterbox, &roi, &res, &err)) {
                 if (!res.ok) return res;  // error de entrada
                 res.status = "sin rostro";
@@ -322,9 +330,11 @@ LiveResult LiveEngine::Process(const LiveFrame &frame)
             return res;
         }
         res.presence = Sigmoid(*static_cast<const float *>(landmarks_.Output(scalarIdx[0])));
-        if (res.presence >= kMinFaceScore) break;
+        accepted = res.presence >= (usedTracking ? kTrackKeepScore : kMinFaceScore);
+        if (accepted) break;
         // El seguimiento perdio la cara: se reintenta ahora mismo con el detector.
         tracking_ = false;
+        if (usedTracking) res.lostTracking = true;
         if (!usedTracking) {
             if (frame.wantOverlay) {
                 res.overlayRgba = rgba_;
@@ -341,7 +351,7 @@ LiveResult LiveEngine::Process(const LiveFrame &frame)
         res.overlayWidth = W;
         res.overlayHeight = H;
     }
-    if (res.presence < kMinFaceScore) {
+    if (!accepted) {
         res.status = "presencia baja";
         res.totalMs = MsSince(t0);
         return res;
