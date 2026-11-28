@@ -58,3 +58,43 @@ Los `.ms` pesan casi el doble que los `.tflite`. No he comprobado la causa (prob
 **NO verificado**
 - Ejecución en el Pura 70: el móvil no estaba conectado (`hdc list targets` solo mostraba `COM3 UART`). Nadie ha ejecutado aún el autotest en un dispositivo, así que no hay datos de tensores, tiempos ni de compatibilidad de versión del runtime.
 - Calidad numérica de las salidas.
+
+## Resultado del autotest en el Pura 70 (2026-11-28)
+
+Medido en el dispositivo real (ADY-AL00, API 24, MindSpore Lite 2.7.1 convertidor, CPU, 2 hilos, fp16 off,
+entrada gris sintetica 0.5, 20 ejecuciones). Verificado con el informe de pantalla y hilog.
+
+| Modelo | build_ms | run_ms avg (min-max) | Entrada | Salidas |
+|---|---|---|---|---|
+| face_detector.ms | 7.1 | 2.07 (1.82-2.81) | input [1,128,128,3] | regressors [1,896,16], classificators [1,896,1] |
+| face_landmarks_detector.ms | 10.2 | 6.58 (6.39-7.08) | input_12 [1,256,256,3] | Identity [1,1,1,1434], Identity_1 [1,1,1,1], Identity_2 [1,1] |
+
+Pendiente: equivalencia numerica con los .tflite y prueba con imagen real. La entrada sintetica no
+valida la precision, solo que cargan y ejecutan.
+
+## Hito 1: imagen real en el Pura 70 (2026-11-28)
+
+Una selfie del propio usuario, elegida con el selector de fotos del sistema (no se guarda ni se versiona),
+decodificada a RGBA en ArkTS (3120x4160 -> 768x1024) y procesada por los dos `.ms` en el dispositivo.
+Informe verificado en pantalla y en hilog.
+
+| Etapa | Preprocesado | Resultado |
+|---|---|---|
+| Detector | letterbox 1024 px -> 128x128, (x-127.5)/127.5 | run 2.64 ms; mejor anclaje 273, logit 3.449 (sigmoid 0.969); 8 anclajes > 0.5 (con entrada gris: max logit -3.41) |
+| Landmarks | recorte cuadrado CENTRAL 768 px -> 256x256, x/255 | run 7.77 ms; 478 puntos, todos dentro del recorte; bbox x[76.8,180.3] y[65.5,204.9] |
+
+- Salidas escalares del modelo de landmarks (con la foto real frente a la entrada gris):
+  `Identity_1` raw 3.07 (gris: -14.2) y `Identity_2` raw 0.0012 (gris: 0.9999).
+  Lectura (inferida, NO confirmada con documentacion): `Identity_1` es la presencia de rostro en logit
+  (sigmoid -> 0.956) y `Identity_2` es `tongue_out`, ya en probabilidad (no aplicar sigmoid).
+- Inspeccion visual de la superposicion: la malla de 478 puntos cae sobre la cara (frente, ojos, nariz,
+  boca, mandibula). Es una comprobacion visual, no una comparacion numerica.
+- El rostro ocupa solo ~40 % del recorte central, asi que la precision es peor que con el recorte
+  alineado del hito 2.
+
+Bug encontrado y corregido: `readPixelsToBuffer` entrega filas compactas (width*4); `info.stride` puede
+incluir relleno interno. El stride que se pasa al codigo nativo sale de `byteLength / height`.
+
+Criterio del hito 1 (un modelo `.ms` ejecuta con una imagen estatica en el movil): cumplido.
+Pendiente para el hito 2: decodificar anclajes del detector, recorte alineado, transformar landmarks al
+frame y compararlos con una referencia (MediaPipe Python); confirmar el significado de `Identity_1/2`.

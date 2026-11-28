@@ -1,8 +1,11 @@
+#include <algorithm>
 #include <string>
+#include <vector>
 
 #include "napi/native_api.h"
 #include "rawfile/raw_file_manager.h"
 #include "vision/ms_selftest.h"
+#include "vision/static_image_test.h"
 
 static napi_value Add(napi_env env, napi_callback_info info)
 {
@@ -56,12 +59,61 @@ static napi_value RunModelSelfTestNapi(napi_env env, napi_callback_info info)
     return out;
 }
 
+// runStaticImage(resourceManager, rgba: ArrayBuffer, width, height, strideBytes): { report, overlay }
+// Hito 1: una imagen real (RGBA8888 decodificada en ArkTS) por detector y landmarks.
+static napi_value RunStaticImageNapi(napi_env env, napi_callback_info info)
+{
+    size_t argc = 5;
+    napi_value args[5] = {nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+
+    napi_value result;
+    napi_create_object(env, &result);
+    std::string report;
+    std::vector<uint8_t> overlay;
+
+    void *data = nullptr;
+    size_t byteLen = 0;
+    int32_t width = 0, height = 0, stride = 0;
+    if (argc < 5 || napi_get_arraybuffer_info(env, args[1], &data, &byteLen) != napi_ok ||
+        napi_get_value_int32(env, args[2], &width) != napi_ok || napi_get_value_int32(env, args[3], &height) != napi_ok ||
+        napi_get_value_int32(env, args[4], &stride) != napi_ok) {
+        report = "ERROR: se esperan (resourceManager, ArrayBuffer rgba, width, height, stride)\n";
+    } else if (width <= 0 || height <= 0 || stride < width * 4 ||
+               byteLen < static_cast<size_t>(stride) * static_cast<size_t>(height)) {
+        report = "ERROR: buffer mas pequeno que stride*height (" + std::to_string(byteLen) + " bytes)\n";
+    } else {
+        NativeResourceManager *mgr = OH_ResourceManager_InitNativeResourceManager(env, args[0]);
+        motionaccess::StaticImageResult r = motionaccess::RunStaticImageTest(
+            mgr, static_cast<const uint8_t *>(data), width, height, stride);
+        if (mgr != nullptr) {
+            OH_ResourceManager_ReleaseNativeResourceManager(mgr);
+        }
+        report = r.report;
+        overlay = std::move(r.overlayRgba);
+    }
+
+    napi_value reportVal;
+    napi_create_string_utf8(env, report.c_str(), report.size(), &reportVal);
+    napi_set_named_property(env, result, "report", reportVal);
+
+    void *outData = nullptr;
+    napi_value overlayBuf;
+    napi_create_arraybuffer(env, overlay.size(), &outData, &overlayBuf);
+    if (outData != nullptr && !overlay.empty()) {
+        std::copy(overlay.begin(), overlay.end(), static_cast<uint8_t *>(outData));
+    }
+    napi_set_named_property(env, result, "overlay", overlayBuf);
+    return result;
+}
+
 EXTERN_C_START
 static napi_value Init(napi_env env, napi_value exports)
 {
     napi_property_descriptor desc[] = {
         { "add", nullptr, Add, nullptr, nullptr, nullptr, napi_default, nullptr },
-        { "runModelSelfTest", nullptr, RunModelSelfTestNapi, nullptr, nullptr, nullptr, napi_default, nullptr }
+        { "runModelSelfTest", nullptr, RunModelSelfTestNapi, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "runStaticImage", nullptr, RunStaticImageNapi, nullptr, nullptr, nullptr, napi_default, nullptr }
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
     return exports;

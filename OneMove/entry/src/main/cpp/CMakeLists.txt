@@ -15,7 +15,9 @@ include_directories(${NATIVERENDER_ROOT_PATH}
 add_library(entry SHARED
     napi_init.cpp
     vision/ms_model.cpp
-    vision/ms_selftest.cpp)
+    vision/ms_selftest.cpp
+    vision/preprocess.cpp
+    vision/static_image_test.cpp)
 
 target_link_libraries(entry PUBLIC
     libace_napi.z.so

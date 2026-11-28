@@ -5,6 +5,9 @@ const NativeMock: Record<string, Object> = {
   'runModelSelfTest': (resourceManager: object, rawfilePath: string) => {
     return 'mock: ' + rawfilePath;
   },
+  'runStaticImage': (resourceManager: object, rgba: ArrayBuffer, width: number, height: number, strideBytes: number) => {
+    return { report: 'mock', overlay: new ArrayBuffer(0) };
+  },
 };
 
 export default NativeMock;
