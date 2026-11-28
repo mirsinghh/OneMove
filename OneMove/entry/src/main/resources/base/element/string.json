@@ -2,15 +2,19 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "module description"
+      "value": "OneMove: hands-free communication for people with severe motor disabilities"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "description"
+      "value": "OneMove main ability"
     },
     {
       "name": "EntryAbility_label",
-      "value": "label"
+      "value": "OneMove"
+    },
+    {
+      "name": "camera_reason",
+      "value": "OneMove uses the front camera on the device to detect eye and head movements. Images are never stored or sent."
     }
   ]
 }
