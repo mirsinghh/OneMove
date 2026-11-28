@@ -28,6 +28,8 @@ constexpr int kVoluntaryFeatureCount = 4;
 
 struct VoluntaryFeatures {
     float v[kVoluntaryFeatureCount] = {0, 0, 0, 0};
+    // Solo diagnostico (no entra en la puntuacion): indice del Gesture cuya senal mas se movio (rasgo otherMotion), -1 si ninguna.
+    int worstSignal = -1;
 };
 
 struct VoluntaryModel {

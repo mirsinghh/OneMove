@@ -276,3 +276,21 @@ filtro voluntario mientras la pantalla esta abierta. Verificado en el telefono S
 Camera diagnostics) con el mismo estilo que el resto (fondo calido, tarjetas blancas, botones de 18 px) y en ingles. Los 3 campos de texto
 usan `AppInputStyle` (el de nombre de perfil verificado en el telefono; el de CareLink no, porque abrir esa pantalla cambia el rol guardado).
 Pendiente: sustituir los botones y titulos duplicados de Calibration, Caregiver y ProfileEditor por los componentes compartidos.
+
+## Hallazgo con datos reales: el filtro voluntario descartaba los giros (2026-11-28)
+Con el log `worst=` (señal que más se mueve, añadido al log de eventos) en una sesión con una persona: en los giros deliberados descartados
+`worst=EYES_CLOSED` en todos (HEAD_LEFT 18 %, HEAD_RIGHT 24 %, 15 %, 17 %). Al girar la cabeza la señal de ojos se mueve ~lo que mide su
+amplitud (perspectiva y malla menos fiable con el ángulo) y se tomaba por "otra acción a la vez". En Camera diagnostics no se notaba porque
+el modo prueba pone el filtro a 0. Arreglo: un gesto de cabeza ignora todas las señales de ojos al valorar la voluntariedad
+(`Coupled()` en `gesture_tracker.cpp`), con una prueba de regresión que falla sin el cambio. La inestabilidad, medida respecto a la amplitud
+alcanzada, bajó de 33-100 % a 2-17 % en esos mismos giros. **Pendiente de verificar en el flujo de paciente con el filtro normal.**
+
+## Una sola señal a la vez y repeticion sin volver al centro (2026-11-28)
+- **Exclusividad** (`GestureTracker::Update`): mientras un gesto esta en curso (candidato o confirmado) ningun otro puede empezar; gana el
+  que empezo antes y, si dos empiezan en el mismo fotograma, el que mas supera su umbral. Un gesto bloqueado queda desarmado: debe volver a
+  verse en reposo antes de poder disparar (no sale como eco al terminar el otro). Los giros de cabeza ignoran tambien la boca al puntuar la
+  voluntariedad (los 4 descartes restantes tenian `worst=MOUTH_OPEN`). Pruebas en PC, 5 nuevas; la antigua "giro + boca a la vez dan dos
+  eventos" se sustituyo porque era justo lo contrario de la regla. **Pendiente de verificar en el movil.**
+- **Repeticion sin volver al centro** (solo ejes de la cabeza): bajada y subida >= max(5 grados, 30 % de la amplitud) y >= 0,4 s desde el
+  evento anterior cuentan otro gesto. Verificado parcialmente: un caso a 0,63 s (antes imposible) y ninguna rafaga falsa en 52 eventos.
+- Medido con ambos cambios previos al de exclusividad: 52 eventos, 4 descartados (8 %), 30 fps.

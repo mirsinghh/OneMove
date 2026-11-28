@@ -2,6 +2,7 @@
 // secuencias SINTETICAS. No prueban que acierte con personas reales (los pesos son provisionales, ver
 // voluntary_model.h): comprueban que reacciona en la direccion esperada y que el modelo se puede sustituir.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -158,6 +159,52 @@ void test_deliberate_smooth_turn_left_passes_even_the_strict_filter()
     s.Rest(800);
     const auto ev = s.Of(Gesture::HeadLeft);
     CHECK(ev.size() == 1);
+    CHECK(ev[0].voluntary >= 0.6f);
+}
+
+void test_turn_passes_even_when_the_eye_signal_swings_with_the_head()
+{
+    // Medido en el telefono: al girar la cabeza la senal de ojos (EAR) se mueve casi lo que mide su amplitud
+    // (`worst=EYES_CLOSED` en todos los giros descartados). Es perspectiva, no otra accion del paciente.
+    Sim s;
+    s.noisy = true;
+    s.Rest(800);
+    const int rampMs = 350, holdMs = 700, step = 33;
+    for (int ms = 0; ms < rampMs + holdMs + rampMs; ms += step) {
+        float y;
+        if (ms < rampMs) {
+            const float u = static_cast<float>(ms) / rampMs;
+            y = 35.0f * u * u * (3.0f - 2.0f * u);
+        } else if (ms < rampMs + holdMs) {
+            y = 35.0f;
+        } else {
+            const float u = static_cast<float>(ms - rampMs - holdMs) / rampMs;
+            y = 35.0f * (1.0f - u * u * (3.0f - 2.0f * u));
+        }
+        s.Frame(y, 0.02f + 0.0008f * y, 0.30f - 0.006f * y);  // EAR 0,30 -> ~0,09 al girar 35 grados (el movimiento de ojos que se midio)
+    }
+    s.Rest(800);
+    const auto ev = s.Of(Gesture::HeadRight);
+    CHECK(ev.size() == 1);
+    CHECK(ev[0].voluntary >= 0.6f);
+}
+
+void test_turn_is_not_penalised_for_mouth_movement_during_it()
+{
+    // Medido: los 4 giros que quedaban descartados tenian `worst=MOUTH_OPEN`. La boca que se mueve durante un giro no resta.
+    Sim s;
+    s.noisy = true;
+    s.Rest(800);
+    for (int ms = 0; ms < 1400; ms += 33) {
+        const float u = std::min(1.0f, static_cast<float>(ms) / 350.0f);
+        const float y = 35.0f * u * u * (3.0f - 2.0f * u);
+        // La boca oscila 0,02 <-> 0,32, pero una vez que el giro ya ha empezado (si empezara antes, ganaria ella).
+        s.Frame(y, 0.02f + ((ms >= 400 && (ms / 150) % 2 == 0) ? 0.30f : 0.0f), 0.30f);
+    }
+    s.Rest(800);
+    const auto ev = s.Of(Gesture::HeadRight);
+    CHECK(ev.size() >= 1);
+    if (ev.empty()) return;
     CHECK(ev[0].voluntary >= 0.6f);
 }
 
@@ -331,6 +378,8 @@ int main()
     RUN(test_tremor_but_strong_gesture_still_passes_default_filter);
     RUN(test_deliberate_smooth_turn_right_passes_even_the_strict_filter);
     RUN(test_deliberate_smooth_turn_left_passes_even_the_strict_filter);
+    RUN(test_turn_passes_even_when_the_eye_signal_swings_with_the_head);
+    RUN(test_turn_is_not_penalised_for_mouth_movement_during_it);
     RUN(test_turn_with_a_natural_blink_inside_still_passes_the_default_filter);
     RUN(test_moderate_slow_turn_passes_the_default_filter);
     RUN(test_deliberate_eyes_closed_with_small_head_drift_passes);

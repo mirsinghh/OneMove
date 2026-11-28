@@ -5,7 +5,7 @@ import { CameraPlan } from '../services/CameraService';
 import { EngineSession } from '../services/EngineSession';
 import { nativeEngine } from '../services/NativeEngineService';
 import { profileService } from '../services/ProfileService';
-import { availableGestures, GestureDef, GestureGroup } from '../models/GestureLibrary';
+import { availableGestures, GestureDef, GestureGroup, isAvailable } from '../models/GestureLibrary';
 import { CalibrationProfile, GestureConfig } from '../models/Models';
 import { Palette } from '../components/Labels';
 
@@ -203,11 +203,14 @@ struct CameraTest {
       if (on) {
         const cal = JSON.parse(native.getEngineProfile()) as CalibrationProfile;
         cal.gestures.forEach((g: GestureConfig) => {
-          g.enabled = true;
+          g.enabled = isAvailable(g.gesture); // only the gestures the app offers (diagonals and gaze are switched off)
         });
-        native.setEngineProfile(JSON.stringify(cal));
-        native.setVoluntaryFilter(0);
+        const profileRc = native.setEngineProfile(JSON.stringify(cal));
+        const filterRc = native.setVoluntaryFilter(0);
+        hilog.info(DOMAIN, TAG, 'test mode ON: setEngineProfile=%{public}d setVoluntaryFilter=%{public}d',
+          profileRc, filterRc);
       } else {
+        hilog.info(DOMAIN, TAG, 'test mode OFF: active profile restored');
         nativeEngine.applyProfile(profileService.active(), true);
       }
     } catch (e) {

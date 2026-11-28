@@ -166,12 +166,15 @@ public:
                 n.voluntary = e.voluntary;
                 // Registro de rasgos y puntuacion: material para entrenar/afinar el clasificador con datos reales.
                 OH_LOG_INFO(LOG_APP,
-                            "evento %{public}s vol=%{public}d%% f=[%{public}d %{public}d %{public}d %{public}d]%{public}s",
+                            "evento %{public}s vol=%{public}d%% f=[%{public}d %{public}d %{public}d %{public}d] worst=%{public}s%{public}s",
                             n.gesture.c_str(), static_cast<int>(e.voluntary * 100),
                             static_cast<int>(e.voluntaryFeatures.v[0] * 100),
                             static_cast<int>(e.voluntaryFeatures.v[1] * 100),
                             static_cast<int>(e.voluntaryFeatures.v[2] * 100),
                             static_cast<int>(e.voluntaryFeatures.v[3] * 100),
+                            e.voluntaryFeatures.worstSignal >= 0
+                                ? GestureName(static_cast<Gesture>(e.voluntaryFeatures.worstSignal))
+                                : "-",
                             e.voluntary < minVoluntary_ ? " DESCARTADO" : "");
                 PushRecentEvent(n.gesture, e.voluntary, e.voluntary >= minVoluntary_);
                 if (e.voluntary < minVoluntary_) continue;  // movimiento natural, no una orden

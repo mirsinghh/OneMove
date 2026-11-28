@@ -66,3 +66,10 @@ movimiento natural (hablar, masticar, bostezar, mirar alrededor, temblor). Es un
 | `HEAD_DOWN_RIGHT` | Head down-right (diagonal) | min(giro derecha, abajo) | 10 grados | necesaria |
 
 Solo se activan si ambos ejes pasan el umbral; mientras una diagonal esta en curso, los gestos de eje que la componen no disparan aparte.
+
+## Estado en la app (2026-11-28, tras las pruebas en el móvil)
+Las diagonales de la cabeza y la mirada (`GAZE_LEFT/RIGHT/UP`) están en `engine: 'pending'` en `GestureLibrary.ets`: el motor las sigue
+calculando, pero la app no las ofrece (ni en el editor de perfiles, ni en la calibración, ni en Camera diagnostics). Motivo: en las pruebas
+con una persona sus señales eran demasiado ruidosas y, cuando estaban activas, contaban como "otro movimiento" en el filtro voluntario.
+Para reactivarlas basta cambiar `pending` por `available`. Siguen disponibles: ojos cerrados, giro izquierda/derecha, arriba/abajo, boca
+abierta y guiños (experimentales).

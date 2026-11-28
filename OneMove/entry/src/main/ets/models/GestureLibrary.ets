@@ -109,7 +109,7 @@ export const GESTURE_LIBRARY: GestureDef[] = [
     label: 'Head up-left (diagonal)',
     instruction: 'Tilt the head up and turn it to YOUR left at the same time, hold it for a moment, then come back.',
     suitedFor: 'Good neck control in both directions; gives two more commands without extra muscles.',
-    engine: 'available', // fires only when BOTH axes pass the threshold
+    engine: 'pending', // switched off in the app for now (not offered): too noisy to be reliable
     needsCalibration: true,
     holdMs: 300,
     cooldownMs: 800,
@@ -122,7 +122,7 @@ export const GESTURE_LIBRARY: GestureDef[] = [
     label: 'Head up-right (diagonal)',
     instruction: 'Tilt the head up and turn it to YOUR right at the same time, hold it for a moment, then come back.',
     suitedFor: 'Good neck control in both directions; gives two more commands without extra muscles.',
-    engine: 'available',
+    engine: 'pending', // switched off in the app for now (not offered): too noisy to be reliable
     needsCalibration: true,
     holdMs: 300,
     cooldownMs: 800,
@@ -135,7 +135,7 @@ export const GESTURE_LIBRARY: GestureDef[] = [
     label: 'Head down-left (diagonal)',
     instruction: 'Tilt the head down and turn it to YOUR left at the same time, hold it for a moment, then come back.',
     suitedFor: 'Good neck control in both directions; gives two more commands without extra muscles.',
-    engine: 'available',
+    engine: 'pending', // switched off in the app for now (not offered): too noisy to be reliable
     needsCalibration: true,
     holdMs: 300,
     cooldownMs: 800,
@@ -148,7 +148,7 @@ export const GESTURE_LIBRARY: GestureDef[] = [
     label: 'Head down-right (diagonal)',
     instruction: 'Tilt the head down and turn it to YOUR right at the same time, hold it for a moment, then come back.',
     suitedFor: 'Good neck control in both directions; gives two more commands without extra muscles.',
-    engine: 'available',
+    engine: 'pending', // switched off in the app for now (not offered): too noisy to be reliable
     needsCalibration: true,
     holdMs: 300,
     cooldownMs: 800,
@@ -200,7 +200,7 @@ export const GESTURE_LIBRARY: GestureDef[] = [
     label: 'Look left',
     instruction: 'Move only the eyes to the left, without turning the head.',
     suitedFor: 'Very limited movement; needs a reliable gaze estimate.',
-    engine: 'available',
+    engine: 'pending', // switched off in the app for now (not offered): too noisy to be reliable
     needsCalibration: true,
     holdMs: 400,
     cooldownMs: 800,
@@ -213,7 +213,7 @@ export const GESTURE_LIBRARY: GestureDef[] = [
     label: 'Look right',
     instruction: 'Move only the eyes to the right, without turning the head.',
     suitedFor: 'Very limited movement; needs a reliable gaze estimate.',
-    engine: 'available',
+    engine: 'pending', // switched off in the app for now (not offered): too noisy to be reliable
     needsCalibration: true,
     holdMs: 400,
     cooldownMs: 800,
@@ -226,7 +226,7 @@ export const GESTURE_LIBRARY: GestureDef[] = [
     label: 'Look up',
     instruction: 'Move only the eyes up, without tilting the head.',
     suitedFor: 'Very limited movement; needs a reliable gaze estimate.',
-    engine: 'available',
+    engine: 'pending', // switched off in the app for now (not offered): too noisy to be reliable
     needsCalibration: true,
     holdMs: 400,
     cooldownMs: 800,

@@ -242,10 +242,64 @@ void GestureTracker::Update(const FrameObservation &obs, std::vector<GestureEven
     history_.push_back(hf);
     while (!history_.empty() && ts - history_.front().ts > kHistoryMs) history_.pop_front();
 
-    for (int i = 0; i < kGestureCount; ++i) Step(i, smoothed_[i], ts, events);
+    // Una sola senal a la vez. Dueno = el gesto en curso (candidato/confirmado) que empezo antes. Sin dueno, de los que
+    // empezarian en este fotograma gana el que mas supera su umbral (|valor - reposo| / |umbral - reposo|).
+    int owner = -1;
+    int64_t ownerStart = 0;
+    for (int i = 0; i < kGestureCount; ++i) {
+        const PerGesture &st = state_[i];
+        if (params_[i].enabled && (st.state == GestureState::Candidate || st.state == GestureState::Confirmed) &&
+            (owner < 0 || st.startMs < ownerStart)) {
+            owner = i;
+            ownerStart = st.startMs;
+        }
+    }
+    int winner = -1;
+    if (owner < 0) {
+        float best = -1.0f;
+        for (int i = 0; i < kGestureCount; ++i) {
+            const GestureParams &p = params_[i];
+            if (!p.enabled || state_[i].state != GestureState::Idle || !state_[i].armed) continue;
+            const bool below = GestureActivatesBelow(static_cast<Gesture>(i));
+            const bool active = below ? smoothed_[i] <= p.activationThreshold : smoothed_[i] >= p.activationThreshold;
+            if (!active) continue;
+            const float ratio = std::fabs(smoothed_[i] - p.baseline) / std::max(1e-6f, std::fabs(p.activationThreshold - p.baseline));
+            if (ratio > best) {
+                best = ratio;
+                winner = i;
+            }
+        }
+    }
+    for (int i = 0; i < kGestureCount; ++i) Step(i, smoothed_[i], ts, events, owner < 0 && i == winner);
 }
 
-void GestureTracker::Step(int idx, float value, int64_t ts, std::vector<GestureEventOut> *events)
+namespace {
+
+// Gestos que se pueden repetir con un nuevo pico sin volver al reposo: los de eje de la cabeza (navegacion). Ojos y boca no:
+// cerrar los ojos dos veces seguidas son parpadeos, y la boca se mueve sola al hablar.
+bool RepeatsOnNewPeak(Gesture g)
+{
+    return g == Gesture::HeadLeft || g == Gesture::HeadRight || g == Gesture::HeadUp || g == Gesture::HeadDown;
+}
+
+}  // namespace
+
+GestureEventOut GestureTracker::MakeEvent(int idx, const PerGesture &st, int64_t ts) const
+{
+    const GestureParams &p = params_[idx];
+    GestureEventOut ev;
+    ev.gesture = static_cast<Gesture>(idx);
+    ev.durationMs = static_cast<int>(ts - st.startMs);
+    ev.timestampMs = ts;
+    const float span = std::max(1e-6f, std::fabs(p.activationThreshold - p.baseline));
+    const float excess = std::fabs(st.peak - p.activationThreshold);
+    ev.confidence = std::min(1.0f, 0.5f + 0.5f * excess / span);
+    ev.voluntaryFeatures = VoluntaryFeaturesFor(idx, st, ts);
+    ev.voluntary = VoluntaryScore(voluntaryModel_, ev.voluntaryFeatures);
+    return ev;
+}
+
+void GestureTracker::Step(int idx, float value, int64_t ts, std::vector<GestureEventOut> *events, bool allowStart)
 {
     const Gesture g = static_cast<Gesture>(idx);
     const GestureParams &p = params_[idx];
@@ -263,6 +317,10 @@ void GestureTracker::Step(int idx, float value, int64_t ts, std::vector<GestureE
 
     switch (s.state) {
         case GestureState::Idle:
+            if (active && s.armed && !allowStart) {
+                s.armed = false;  // forma parte del movimiento de otro gesto: no cuenta, y no debe salir como eco despues
+                break;
+            }
             if (active && s.armed) {
                 s.state = GestureState::Candidate;
                 s.startMs = ts;
@@ -286,23 +344,46 @@ void GestureTracker::Step(int idx, float value, int64_t ts, std::vector<GestureE
                 if (DiagonalIn(g, GestureState::Candidate)) break;
                 const bool consumed = DiagonalIn(g, GestureState::Confirmed);
                 s.state = GestureState::Confirmed;
-                if (events != nullptr && !consumed) {
-                    GestureEventOut ev;
-                    ev.gesture = g;
-                    ev.durationMs = static_cast<int>(ts - s.startMs);
-                    ev.timestampMs = ts;
-                    const float span = std::max(1e-6f, std::fabs(p.activationThreshold - p.baseline));
-                    const float excess = std::fabs(s.peak - p.activationThreshold);
-                    ev.confidence = std::min(1.0f, 0.5f + 0.5f * excess / span);
-                    ev.voluntaryFeatures = VoluntaryFeaturesFor(idx, s, ts);
-                    ev.voluntary = VoluntaryScore(voluntaryModel_, ev.voluntaryFeatures);
-                    events->push_back(ev);
-                }
+                s.lastEventMs = ts;
+                if (events != nullptr && !consumed) events->push_back(MakeEvent(idx, s, ts));
             }
             break;
         case GestureState::Confirmed:
             if (more(value, s.peak)) s.peak = value;
+            if (RepeatsOnNewPeak(g) && !released) {
+                // "Derecha, derecha" seguidos sin pasar por el centro: tras una bajada clara (>= 30 % de la amplitud, minimo
+                // 5 grados) y una subida de la misma magnitud se cuenta otro gesto, con al menos kRepeatMinMs desde el
+                // anterior. Un giro mantenido con temblor no baja tanto, y por eso sigue siendo un solo evento.
+                const float amp = std::fabs(s.peak - p.baseline);
+                const float depth = std::max(kRepeatMinDepth, kRepeatDepthFrac * amp);
+                const float dip = below ? (value - s.peak) : (s.peak - value);  // cuanto menos activo que el pico
+                if (!s.inDip) {
+                    if (dip >= depth) {
+                        s.inDip = true;
+                        s.valley = value;
+                        s.valleyMs = ts;
+                    }
+                } else {
+                    if (more(s.valley, value)) {  // aun mas abajo: el valle es el valor menos activo
+                        s.valley = value;
+                        s.valleyMs = ts;
+                    }
+                    const float rise = below ? (s.valley - value) : (value - s.valley);
+                    if (rise >= depth) {
+                        s.inDip = false;  // la subida se resuelve ahora: o es una repeticion, o se descarta (no queda pendiente)
+                        s.peak = value;
+                        if (ts - s.lastEventMs >= kRepeatMinMs) {
+                            PerGesture again = s;
+                            again.startMs = s.valleyMs;
+                            onsets_[idx].push_back(s.valleyMs);
+                            if (events != nullptr) events->push_back(MakeEvent(idx, again, ts));
+                            s.lastEventMs = ts;
+                        }
+                    }
+                }
+            }
             if (released) {
+                s.inDip = false;
                 s.state = GestureState::Cooldown;
                 s.releasedMs = ts;
             }
@@ -365,16 +446,16 @@ Family FamilyOf(Gesture g)
     }
 }
 
-bool IsGaze(Gesture g)
-{
-    return g == Gesture::GazeLeft || g == Gesture::GazeRight || g == Gesture::GazeUp;
-}
-
 // true si la senal de `other` no debe contar como "otro movimiento" al valorar un evento de `g`.
 bool Coupled(Gesture g, Gesture other)
 {
     if (FamilyOf(g) == FamilyOf(other)) return true;
-    return FamilyOf(g) == Family::Head && IsGaze(other);  // la posicion del iris se estima peor con la cabeza girada
+    // Al girar la cabeza TODAS las medidas de ojos (apertura, asimetria entre ojos, iris) cambian por perspectiva y porque
+    // la malla se degrada con el angulo: medido en el telefono, `worst=EYES_CLOSED` en todos los giros deliberados que el
+    // filtro descartaba. No es otra accion del paciente, asi que un gesto de cabeza no cuenta las senales de ojos. Tampoco la
+    // boca (los 4 giros que seguian descartados tenian `worst=MOUTH_OPEN`): con una sola senal a la vez, lo que se mueva
+    // mientras dura un giro ya no puede disparar nada por su cuenta.
+    return FamilyOf(g) == Family::Head && (FamilyOf(other) == Family::Eye || FamilyOf(other) == Family::Mouth);
 }
 
 // Desviacion tipica del RUIDO de la senal respecto a su tendencia lineal en la ventana (minimos cuadrados sobre el
@@ -432,7 +513,10 @@ VoluntaryFeatures GestureTracker::VoluntaryFeaturesFor(int idx, const PerGesture
             t.push_back(static_cast<double>(h->ts - win.front()->ts));
             v.push_back(h->s[idx]);
         }
-        f.v[1] = Clamp01(DetrendedStd(t, v) / span);
+        // Respecto a la amplitud ALCANZADA (no solo al umbral): un giro grande tiene mas ruido absoluto (la estimacion
+        // del giro se degrada con el angulo) y no por eso es inestable.
+        const float amplitude = std::max(span, std::fabs(s.peak - p.baseline));
+        f.v[1] = Clamp01(DetrendedStd(t, v) / amplitude);
     }
 
     // 2 recentOnsets: inicios previos de este gesto en los kOnsetWindowMs anteriores al actual; los del gesto contrario
@@ -465,7 +549,11 @@ VoluntaryFeatures GestureTracker::VoluntaryFeaturesFor(int idx, const PerGesture
                 hi = std::max(hi, h->s[j]);
             }
             const float spanJ = std::max(1e-6f, std::fabs(params_[j].activationThreshold - params_[j].baseline));
-            worst = std::max(worst, std::max(0.0f, (hi - lo) / spanJ - kOtherDeadband) / (1.0f - kOtherDeadband));
+            const float m = std::max(0.0f, (hi - lo) / spanJ - kOtherDeadband) / (1.0f - kOtherDeadband);
+            if (m > worst) {
+                worst = m;
+                f.worstSignal = j;
+            }
         }
     }
     f.v[3] = Clamp01(worst);

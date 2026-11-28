@@ -230,11 +230,60 @@ void test_low_fps_still_works_time_based()
     CHECK(s.Count(Gesture::HeadRight) == 1);
 }
 
-void test_simultaneous_gestures_each_once()
+// ---- Una sola senal a la vez: gana la que empieza antes (en empate, la que mas supera su umbral) ----
+void test_simultaneous_turn_and_mouth_give_a_single_event_the_stronger_one()
 {
     Sim s;
     s.Rest(500);
-    s.Hold(30, 0.6f, 0.30f, 1500);  // giro + boca a la vez
+    s.Hold(30, 0.40f, 0.30f, 1500);  // giro + boca a la vez; el giro supera mas su umbral (2,0x frente a 1,4x)
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+    CHECK(s.Count(Gesture::MouthOpen) == 0);
+    CHECK(s.events.size() == 1);
+}
+
+void test_the_gesture_that_starts_first_wins_mouth_then_head()
+{
+    Sim s;
+    s.Rest(500);
+    s.Hold(0, 0.55f, 0.30f, 500);   // empieza la boca
+    s.Hold(30, 0.55f, 0.30f, 1200); // se une el giro: ya hay un gesto en curso
+    CHECK(s.Count(Gesture::MouthOpen) == 1);
+    CHECK(s.Count(Gesture::HeadRight) == 0);
+    CHECK(s.events.size() == 1);
+}
+
+void test_the_gesture_that_starts_first_wins_head_then_mouth()
+{
+    Sim s;
+    s.Rest(500);
+    s.Hold(30, 0.02f, 0.30f, 500);  // empieza el giro
+    s.Hold(30, 0.55f, 0.30f, 1200); // se abre la boca: bloqueada
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+    CHECK(s.Count(Gesture::MouthOpen) == 0);
+}
+
+void test_a_blocked_gesture_must_return_to_rest_before_it_can_fire()
+{
+    Sim s;
+    s.Rest(500);
+    s.Hold(30, 0.02f, 0.30f, 500);   // giro (evento)
+    s.Hold(30, 0.55f, 0.30f, 600);   // boca abierta durante el giro: bloqueada y desarmada
+    s.Hold(0, 0.55f, 0.30f, 1500);   // el giro termina, la boca sigue abierta: no es un eco
+    CHECK(s.Count(Gesture::MouthOpen) == 0);
+    s.Rest(600);                      // cierra la boca
+    s.Hold(0, 0.55f, 0.30f, 800);    // ahora si: abre de nuevo
+    CHECK(s.Count(Gesture::MouthOpen) == 1);
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+}
+
+void test_sequential_gestures_both_fire()
+{
+    Sim s;
+    s.Rest(500);
+    s.Hold(30, 0.02f, 0.30f, 700);
+    s.Rest(1200);
+    s.Hold(0, 0.55f, 0.30f, 700);
+    s.Rest(600);
     CHECK(s.Count(Gesture::HeadRight) == 1);
     CHECK(s.Count(Gesture::MouthOpen) == 1);
 }
@@ -338,6 +387,74 @@ void test_wink_event_after_enabling()
     CHECK(wl == 1);
     CHECK(wr == 0);
     CHECK(ec == 0);  // el ojo abierto impide que cuente como ojos cerrados
+}
+
+// ---- Repeticion sin volver al centro: un nuevo pico tras una bajada clara cuenta como otro gesto ----
+void test_two_quick_turns_without_returning_to_centre_count_twice()
+{
+    Sim s;
+    s.Rest(600);
+    s.Hold(35, 0.02f, 0.30f, 450);  // primer giro a la derecha
+    s.Hold(20, 0.02f, 0.30f, 350);  // relaja (sin llegar al centro: sigue por encima del umbral de liberacion)
+    s.Hold(35, 0.02f, 0.30f, 450);  // segundo giro
+    s.Rest(800);
+    CHECK(s.Count(Gesture::HeadRight) == 2);
+}
+
+void test_three_quick_turns_count_three()
+{
+    Sim s;
+    s.Rest(600);
+    for (int i = 0; i < 3; ++i) {
+        s.Hold(35, 0.02f, 0.30f, 450);
+        if (i < 2) s.Hold(20, 0.02f, 0.30f, 350);
+    }
+    s.Rest(800);
+    CHECK(s.Count(Gesture::HeadRight) == 3);
+}
+
+void test_held_turn_with_small_wobble_is_still_one_event()
+{
+    Sim s;
+    s.Rest(600);
+    s.Hold(35, 0.02f, 0.30f, 500);
+    for (int i = 0; i < 8; ++i) s.Hold((i % 2 == 0) ? 31.0f : 35.0f, 0.02f, 0.30f, 150);  // temblor de ~4 grados
+    s.Hold(35, 0.02f, 0.30f, 500);
+    s.Rest(800);
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+}
+
+void test_shallow_dip_does_not_count_as_a_second_turn()
+{
+    Sim s;
+    s.Rest(600);
+    s.Hold(35, 0.02f, 0.30f, 450);
+    s.Hold(29, 0.02f, 0.30f, 350);  // baja solo ~17 % de la amplitud
+    s.Hold(35, 0.02f, 0.30f, 450);
+    s.Rest(800);
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+}
+
+void test_repeat_faster_than_the_minimum_gap_is_ignored()
+{
+    Sim s;
+    s.Rest(600);
+    s.Hold(35, 0.02f, 0.30f, 400);
+    s.Hold(15, 0.02f, 0.30f, 60);   // bajada y subida en menos de 0,4 s desde el primer evento
+    s.Hold(35, 0.02f, 0.30f, 450);
+    s.Rest(800);
+    CHECK(s.Count(Gesture::HeadRight) == 1);
+}
+
+void test_repeat_on_a_new_peak_applies_only_to_head_axis_gestures()
+{
+    Sim s;
+    s.Rest(600);
+    s.Hold(0, 0.55f, 0.30f, 450);   // boca abierta
+    s.Hold(0, 0.30f, 0.30f, 350);   // baja a media apertura (sigue sobre el umbral de liberacion 0,15)
+    s.Hold(0, 0.55f, 0.30f, 450);   // vuelve a abrir
+    s.Rest(800);
+    CHECK(s.Count(Gesture::MouthOpen) == 1);  // abrir la boca no se repite sin volver a cerrar
 }
 
 // ---- Gestos diagonales de la cabeza: min(componente horizontal, componente vertical) ----
@@ -470,6 +587,12 @@ void test_each_diagonal_maps_to_its_own_quadrant()
 
 int main()
 {
+    RUN(test_two_quick_turns_without_returning_to_centre_count_twice);
+    RUN(test_three_quick_turns_count_three);
+    RUN(test_held_turn_with_small_wobble_is_still_one_event);
+    RUN(test_shallow_dip_does_not_count_as_a_second_turn);
+    RUN(test_repeat_faster_than_the_minimum_gap_is_ignored);
+    RUN(test_repeat_on_a_new_peak_applies_only_to_head_axis_gestures);
     RUN(test_diagonal_signals_are_the_min_of_both_components);
     RUN(test_diagonal_gestures_start_disabled_need_calibration_and_roundtrip_names);
     RUN(test_diagonal_up_right_fires_once_and_the_axis_gestures_stay_silent);
@@ -492,7 +615,11 @@ int main()
     RUN(test_short_detector_dropout_does_not_pause);
     RUN(test_disabled_gesture_emits_nothing);
     RUN(test_low_fps_still_works_time_based);
-    RUN(test_simultaneous_gestures_each_once);
+    RUN(test_simultaneous_turn_and_mouth_give_a_single_event_the_stronger_one);
+    RUN(test_the_gesture_that_starts_first_wins_mouth_then_head);
+    RUN(test_the_gesture_that_starts_first_wins_head_then_mouth);
+    RUN(test_a_blocked_gesture_must_return_to_rest_before_it_can_fire);
+    RUN(test_sequential_gestures_both_fire);
     RUN(test_timestamp_going_backwards_does_not_crash_or_emit_spurious);
     RUN(test_signal_mapping);
     RUN(test_wink_and_gaze_signal_mapping);
