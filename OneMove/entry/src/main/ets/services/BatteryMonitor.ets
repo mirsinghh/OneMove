@@ -2,6 +2,7 @@ import { batteryInfo, BusinessError, commonEventManager } from '@kit.BasicServic
 import { notificationManager } from '@kit.NotificationKit';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { pushRelay } from './PushRelay';
 
 const TAG = 'Battery';
 const POLL_MS = 60000;
@@ -146,6 +147,8 @@ export class BatteryMonitor {
     if (step > 0) {
       postNotification(`Battery low: ${s.level}%`,
         `Plug in the charger so ${this.patientName()} can keep communicating with OneMove.`);
+      pushRelay.notify(`${this.patientName()}'s phone battery is low: ${s.level}%`,
+        'Plug in the charger, or OneMove will stop working on that phone.', s.level <= 10);
     }
     if (changed) {
       this.listeners.slice().forEach((l: BatteryListener) => l(s));

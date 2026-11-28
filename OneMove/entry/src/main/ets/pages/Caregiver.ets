@@ -7,6 +7,8 @@ import { CARELINK_PORT } from '../services/CareLinkProtocol';
 import { localIPv4 } from '../services/NetInfo';
 import { alertLog, LoggedAlert } from '../services/AlertLog';
 import { batteryMonitor } from '../services/BatteryMonitor';
+import { pushRelay, RelayResult } from '../services/PushRelay';
+import { FormField } from '../components/FieldStyle';
 
 /** Caregiver mode (touch): choose the active profile and app settings. */
 @Entry
@@ -21,6 +23,11 @@ struct Caregiver {
   @State alertsToday: number = 0;
   @State localAddress: string = '';
   @State linkedCaregivers: number = careLinkServer.connectedCaregivers();
+  @State relayUrl: string = profileService.getRelayUrl();
+  @State relayKey: string = profileService.getRelayKey();
+  @State pushPhones: number = profileService.getPushTokens().length;
+  @State pushSending: boolean = false;
+  @State pushResult: string = '';
   private unsubscribeClients: (() => void) | undefined = undefined;
 
   aboutToAppear(): void {
@@ -28,6 +35,7 @@ struct Caregiver {
     this.localAddress = ip.length > 0 ? `${ip}:${CARELINK_PORT}` : '';
     this.unsubscribeClients = careLinkServer.onClientsChanged((n: number) => {
       this.linkedCaregivers = n;
+      this.pushPhones = profileService.getPushTokens().length;
     });
   }
 
@@ -55,8 +63,20 @@ struct Caregiver {
     }
   }
 
-  private activate(p: UserProfile): void {
-    profileService.setActive(p.id);
+  private sendTestPush(): void {
+    if (this.pushSending) {
+      return;
+    }
+    this.pushSending = true;
+    this.pushResult = '';
+    pushRelay.send('OneMove test', `Push notifications from ${this.activeName()}'s phone work`, false)
+      .then((r: RelayResult) => {
+        this.pushResult = r.detail;
+        this.pushSending = false;
+      });
+  }
+
+  private activate(p: UserProfile): void {    profileService.setActive(p.id);
     this.activeId = p.id;
     this.calibrated = profileService.getCalibration(p.id).length > 0;
   }
@@ -464,8 +484,83 @@ struct Caregiver {
           .borderRadius(16)
           .border({ width: 1, color: Palette.BORDER })
 
-          // Diagnostics
-          this.sectionTitle('DIAGNOSTICS')
+          // Huawei Push
+          this.sectionTitle('PUSH NOTIFICATIONS')
+          Column({ space: 12 }) {
+            Text('Alerts and low battery reach paired caregiver phones through Huawei Push, even with OneMove ' +
+              'closed, the phone locked or away from this Wi-Fi.')
+              .fontSize(13)
+              .fontColor(Palette.MUTED)
+            FormField({
+              label: 'Push relay address', placeholder: 'http://192.168.1.10:8787', value: this.relayUrl,
+              maxLength: 120,
+              onValue: (v: string) => {
+                this.relayUrl = v;
+                profileService.setRelay(this.relayUrl, this.relayKey);
+              }
+            })
+            FormField({
+              label: 'Relay key', placeholder: 'Shared key set on the relay', value: this.relayKey, maxLength: 80,
+              inputType: InputType.Password,
+              onValue: (v: string) => {
+                this.relayKey = v;
+                profileService.setRelay(this.relayUrl, this.relayKey);
+              }
+            })
+            Row({ space: 6 }) {
+              Circle({ width: 6, height: 6 })
+                .fill(this.pushPhones > 0 ? Palette.GREEN : Palette.FAINT)
+              Text(this.pushPhones === 1 ? '1 caregiver phone registered' :
+                `${this.pushPhones} caregiver phones registered`)
+                .fontSize(13)
+                .fontColor(this.pushPhones > 0 ? Palette.GREEN : Palette.MUTED)
+                .layoutWeight(1)
+              if (this.pushPhones > 0) {
+                Text('Forget')
+                  .fontSize(13)
+                  .fontColor(Palette.MUTED)
+                  .padding(6)
+                  .onClick(() => {
+                    profileService.clearPushTokens();
+                    this.pushPhones = 0;
+                    this.pushResult = '';
+                  })
+              }
+            }
+            .width('100%')
+            if (this.pushPhones === 0) {
+              Text('A caregiver phone registers itself when it connects as a monitor (Caregiver link above).')
+                .fontSize(12)
+                .fontColor(Palette.FAINT)
+            }
+            Row({ space: 10 }) {
+              Text(this.pushSending ? 'Sending…' : 'Send test notification')
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(Palette.TEXT)
+                .textAlign(TextAlign.Center)
+                .height(44)
+                .layoutWeight(1)
+                .borderRadius(10)
+                .border({ width: 1, color: Palette.BORDER })
+                .opacity(this.pushSending ? 0.5 : 1)
+                .onClick(() => this.sendTestPush())
+            }
+            .width('100%')
+            if (this.pushResult.length > 0) {
+              Text(this.pushResult)
+                .fontSize(13)
+                .fontColor(this.pushResult === 'Sent' ? Palette.GREEN : Palette.RED)
+            }
+          }
+          .alignItems(HorizontalAlign.Start)
+          .width('100%')
+          .padding(16)
+          .backgroundColor(Palette.SURFACE)
+          .borderRadius(16)
+          .border({ width: 1, color: Palette.BORDER })
+
+          // Diagnostics          this.sectionTitle('DIAGNOSTICS')
           Column() {
             Row({ space: 12 }) {
               Image(iconFor('bolt'))

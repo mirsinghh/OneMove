@@ -10,6 +10,7 @@ import { iconFor } from '../components/Icons';
 import { FormField } from '../components/FieldStyle';
 import { batteryMonitor, LOW_BATTERY, postNotification } from '../services/BatteryMonitor';
 import { screenPower } from '../services/ScreenPower';
+import { pushRelay } from '../services/PushRelay';
 
 class Overall {
   title: string = '';
@@ -77,6 +78,8 @@ struct CaregiverMonitor {
     }, 1000);
     // The caregiver's own phone may sleep normally (only the patient's phone stays awake).
     screenPower.keepOn(this.getUIContext().getHostContext() as common.UIAbilityContext, false);
+    // Push token goes to the patient phone with the next pairing, so alerts arrive even with this app closed.
+    pushRelay.fetchToken().then((t: string) => careLinkClient.setPushToken(t));
     if (careLinkClient.state === 'idle' && profileService.getTargetHost().length > 0) {
       careLinkClient.connect(profileService.getTargetHost(), profileService.getTargetCode());
     }

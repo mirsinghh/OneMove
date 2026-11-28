@@ -52,6 +52,7 @@ export class CareLinkClient {
   private wanted: boolean = false;
   private listeners: ClientListener[] = [];
   private lowBattery: LowBatteryTracker = new LowBatteryTracker();
+  private pushToken: string = '';
 
   state: LinkState = 'idle';
   status: PatientStatus = new PatientStatus();
@@ -90,6 +91,17 @@ export class CareLinkClient {
     this.setState('idle');
   }
 
+  /** Huawei Push token of this phone; handed to the patient phone so alerts arrive with the app closed. */
+  setPushToken(token: string): void {
+    if (token.length === 0 || token === this.pushToken) {
+      return;
+    }
+    this.pushToken = token;
+    const m = newMessage(LinkType.PUSH_TOKEN);
+    m.pushToken = token;
+    this.send(m); // no-op if not connected yet: the next hello carries it
+  }
+
   sendAck(alertId: string, status: string): void {
     const m = newMessage(LinkType.ACK);
     m.alertId = alertId;
@@ -114,6 +126,9 @@ export class CareLinkClient {
       const hello = newMessage(LinkType.HELLO);
       hello.role = 'caregiver';
       hello.code = this.code;
+      if (this.pushToken.length > 0) {
+        hello.pushToken = this.pushToken;
+      }
       await s.send({ data: encode(hello) });
     } catch (e) {
       this.onLost(`connect failed ${(e as BusinessError).code}`);

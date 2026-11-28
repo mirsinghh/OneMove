@@ -5,7 +5,7 @@ import { util } from '@kit.ArkTS';
  * device (TCP client). No cloud, no server: newline-delimited JSON over the LAN.
  *
  * patient -> caregiver: hello, status (heartbeat, includes battery), alert, alert_update
- * caregiver -> patient: hello (with pairing code), ack
+ * caregiver -> patient: hello (with pairing code and push token), push_token, ack
  */
 export const CARELINK_PORT: number = 47800;
 export const CARELINK_VERSION: number = 1;
@@ -20,6 +20,7 @@ export class LinkType {
   static readonly ALERT_UPDATE: string = 'alert_update';
   static readonly ACK: string = 'ack';
   static readonly REJECT: string = 'reject';
+  static readonly PUSH_TOKEN: string = 'push_token';
 }
 
 /** Alert lifecycle as seen by both sides. */
@@ -38,6 +39,7 @@ export class LinkMessage {
   // hello
   code?: string;
   role?: string;
+  pushToken?: string; // caregiver -> patient: Huawei Push token, so alerts reach it with the app closed
   // status
   profile?: string;
   tracking?: boolean;

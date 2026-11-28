@@ -8,6 +8,7 @@ import {
 import { gestureBus } from './GestureBus';
 import { profileService } from './ProfileService';
 import { batteryMonitor } from './BatteryMonitor';
+import { pushRelay } from './PushRelay';
 
 const TAG = 'CareLinkServer';
 
@@ -99,6 +100,10 @@ export class CareLinkServer {
     m.profile = profileService.active().name;
     m.status = AlertStatus.SENT;
     this.broadcast(m);
+    // Also through Huawei Push: reaches caregivers whose app is closed or phone locked, or who are away.
+    const now = new Date();
+    const hhmm = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+    pushRelay.notify(`${m.profile}: ${msg.text}`, `${msg.urgent ? 'Urgent alert' : 'Alert'} · ${hhmm}`, msg.urgent);
     return id;
   }
 
@@ -165,6 +170,9 @@ export class CareLinkServer {
         return;
       }
       client.authorized = true;
+      if (m.pushToken !== undefined) {
+        profileService.addPushToken(m.pushToken); // remembered after the caregiver disconnects
+      }
       const hello = newMessage(LinkType.HELLO);
       hello.role = 'patient';
       hello.profile = profileService.active().name;
@@ -178,6 +186,10 @@ export class CareLinkServer {
       return;
     }
     if (!client.authorized) {
+      return;
+    }
+    if (m.type === LinkType.PUSH_TOKEN && m.pushToken !== undefined) {
+      profileService.addPushToken(m.pushToken);
       return;
     }
     if (m.type === LinkType.ACK && m.alertId !== undefined && m.status !== undefined) {
