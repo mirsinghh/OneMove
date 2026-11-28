@@ -460,6 +460,25 @@ struct Caregiver {
             }
             .width('100%')
 
+            // Emulator addresses (10.0.2.x) only exist inside the PC: say so instead of letting a phone fail silently.
+            if (this.localAddress.startsWith('10.0.2.')) {
+              Row({ space: 8 }) {
+                Image(iconFor('info'))
+                  .width(16)
+                  .height(16)
+                  .fillColor(Palette.BLUE)
+                Text('Emulator: phones can\'t reach this address. On the PC run tools/carelink/emulator_bridge.js ' +
+                  'and use the PC\'s Wi-Fi address on the caregiver phone.')
+                  .fontSize(12)
+                  .fontColor('#1E3A8A')
+                  .layoutWeight(1)
+              }
+              .width('100%')
+              .padding(10)
+              .alignItems(VerticalAlign.Top)
+              .backgroundColor(Palette.BLUE_LIGHT)
+              .borderRadius(10)
+            }
           }
           .alignItems(HorizontalAlign.Start)
           .width('100%')
