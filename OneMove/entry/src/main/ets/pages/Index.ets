@@ -118,6 +118,10 @@ struct Index {
           .onClick(() => this.runTest('models/face_landmarks_detector.ms'))
         Button('Imagen')
           .onClick(() => this.runImage())
+        Button('Video')
+          .onClick(() => {
+            this.getUIContext().getRouter().pushUrl({ url: 'pages/VideoTest' });
+          })
       }
 
       if (this.preview !== undefined) {

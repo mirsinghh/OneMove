@@ -13,3 +13,38 @@ export interface StaticImageResult {
 }
 export const runStaticImage: (resourceManager: object, rgba: ArrayBuffer, width: number, height: number,
   strideBytes: number) => StaticImageResult;
+
+// Grupo 1 (vision): PRUEBA DE VIDEO en vivo. No es la API final del contrato.
+// liveInit carga los dos modelos una vez ("OK" o "ERROR: ..."). liveProcessFrame convierte un fotograma
+// (format 0 = YUV420 con planos Y/U/V y sus strides; 1 = RGBA en el plano Y), lo rota (grados en sentido
+// horario para dejarlo vertical), opcionalmente lo espeja, y ejecuta detector + landmarks + rasgos.
+export interface LiveResult {
+  ok: boolean;
+  status: string;
+  faceFound: boolean;
+  convertMs: number;
+  detectMs: number;
+  landmarkMs: number;
+  totalMs: number;
+  faceScore: number;
+  presence: number;
+  rollDeg: number;
+  yawDeg: number;
+  earA: number;
+  earB: number;
+  mar: number;
+  flagsValid: boolean;
+  headLeft: boolean;
+  headRight: boolean;
+  mouthOpen: boolean;
+  eyesClosed: boolean;
+  overlay: ArrayBuffer;
+  overlayWidth: number;
+  overlayHeight: number;
+}
+export const liveInit: (resourceManager: object) => string;
+export const liveProcessFrame: (format: number, yBuf: ArrayBuffer, yRowStride: number, yPixelStride: number,
+  uBuf: ArrayBuffer, uRowStride: number, uPixelStride: number, vBuf: ArrayBuffer, vRowStride: number,
+  vPixelStride: number, width: number, height: number, rotation: number, mirror: boolean,
+  swapUV: boolean) => LiveResult;
+export const liveRelease: () => void;

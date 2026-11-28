@@ -1,0 +1,106 @@
+#ifndef MOTIONACCESS_GESTURES_GESTURE_TRACKER_H
+#define MOTIONACCESS_GESTURES_GESTURE_TRACKER_H
+
+// C++ puro (sin dependencias de OpenHarmony). Convierte rasgos por fotograma en EVENTOS de gesto:
+//   rasgos -> senales -> EMA -> maquina de estados IDLE -> CANDIDATE -> CONFIRMED -> COOLDOWN -> IDLE
+// con histeresis (umbral de activacion distinto del de liberacion), duracion minima (holdMs), cooldown y
+// puerta de calidad (rostro perdido => se reinicia todo y no hay eventos). Un gesto mantenido genera UN solo
+// evento. Emite gestos, nunca acciones del sistema.
+//
+// Unidades de las senales (lo que significan baseline / activationThreshold / releaseThreshold):
+//   HEAD_LEFT / HEAD_RIGHT : giro estimado de la cabeza en GRADOS hacia ese lado, visto desde el USUARIO.
+//   MOUTH_OPEN             : MAR = apertura de labios internos / ancho de boca (sin unidades).
+//   EYES_CLOSED            : EAR del ojo MAS ABIERTO (sin unidades); se activa por DEBAJO del umbral.
+// Los valores por defecto son PROVISIONALES: salen de pruebas informales, no de una poblacion.
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "gestures/face_features.h"
+
+namespace motionaccess {
+
+enum class Gesture : int { HeadLeft = 0, HeadRight = 1, MouthOpen = 2, EyesClosed = 3 };
+constexpr int kGestureCount = 4;
+
+const char *GestureName(Gesture g);                         // "HEAD_LEFT", ...
+bool GestureFromName(const std::string &name, Gesture *g);  // false si no se conoce
+
+// true si el gesto se activa cuando la senal BAJA del umbral (solo EYES_CLOSED).
+bool GestureActivatesBelow(Gesture g);
+
+struct GestureParams {
+    bool enabled = true;
+    float baseline = 0;              // valor de la senal en reposo
+    float activationThreshold = 0;   // la senal lo cruza => candidato
+    float releaseThreshold = 0;      // la senal vuelve a este lado => liberado (histeresis)
+    int holdMs = 300;                // tiempo minimo mantenido para confirmar
+    int cooldownMs = 800;            // tiempo minimo tras liberar antes de poder repetir
+};
+
+GestureParams DefaultParams(Gesture g);
+
+// Senales crudas (una por gesto) a partir de los rasgos. `imageMirrored` como en ClassifyInstant.
+void ComputeSignals(const FaceFeatures &f, bool imageMirrored, float out[kGestureCount]);
+
+struct FrameObservation {
+    int64_t timestampMs = 0;  // reloj monotono del productor
+    bool tracking = false;    // hay rostro con calidad suficiente en este fotograma
+    FaceFeatures features;
+    bool imageMirrored = true;
+};
+
+struct GestureEventOut {
+    Gesture gesture = Gesture::HeadLeft;
+    float confidence = 0;  // puntuacion 0.5..1 segun cuanto supera el umbral (no es una probabilidad)
+    int durationMs = 0;
+    int64_t timestampMs = 0;
+};
+
+enum class GestureState : int { Idle = 0, Candidate = 1, Confirmed = 2, Cooldown = 3 };
+
+class GestureTracker {
+public:
+    GestureTracker();
+
+    void SetParams(Gesture g, const GestureParams &p);
+    const GestureParams &Params(Gesture g) const { return params_[static_cast<int>(g)]; }
+    void SetEnabled(Gesture g, bool enabled);
+
+    // Procesa un fotograma y anade a `events` los eventos que se confirman en el.
+    void Update(const FrameObservation &obs, std::vector<GestureEventOut> *events);
+
+    // true tras `lostGraceMs` sin rostro valido; vuelve a false con el primer fotograma valido.
+    bool TrackingLost() const { return lost_; }
+    float Signal(Gesture g) const { return smoothed_[static_cast<int>(g)]; }
+    GestureState State(Gesture g) const { return state_[static_cast<int>(g)].state; }
+    void Reset();
+
+    static constexpr int kLostGraceMs = 400;   // un fallo suelto del detector no pausa los gestos
+    static constexpr float kEmaTauMs = 50.0f;  // constante de tiempo del EMA (independiente del FPS)
+    static constexpr int kMaxGapMs = 500;      // un hueco mayor reinicia el filtro
+
+private:
+    struct PerGesture {
+        GestureState state = GestureState::Idle;
+        int64_t startMs = 0;      // inicio del candidato
+        int64_t releasedMs = 0;   // cuando paso a cooldown
+        float peak = 0;           // valor mas extremo desde el inicio
+    };
+
+    void Step(int idx, float value, int64_t ts, std::vector<GestureEventOut> *events);
+
+    GestureParams params_[kGestureCount];
+    PerGesture state_[kGestureCount];
+    float smoothed_[kGestureCount] = {};
+    bool haveSmoothed_ = false;
+    int64_t lastTs_ = 0;
+    int64_t lastValidTs_ = 0;
+    bool anyValid_ = false;
+    bool lost_ = true;  // hasta el primer fotograma valido no hay seguimiento
+};
+
+}  // namespace motionaccess
+
+#endif  // MOTIONACCESS_GESTURES_GESTURE_TRACKER_H

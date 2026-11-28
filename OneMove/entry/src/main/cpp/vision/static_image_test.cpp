@@ -10,6 +10,8 @@
 #include "vision/ms_model.h"
 #include "vision/ms_selftest.h"
 #include "vision/preprocess.h"
+#include "gestures/face_features.h"
+#include "gestures/landmark_indices.h"
 
 #undef LOG_DOMAIN
 #undef LOG_TAG
@@ -218,6 +220,37 @@ StaticImageResult RunStaticImageTest(NativeResourceManager *mgr, const uint8_t *
     }
     rep += "bbox landmarks x[" + F("%.0f,%.0f", minX, maxX) + "] y[" + F("%.0f,%.0f", minY, maxY) + "]\n";
 
+    // Hito 3: rasgos y gestos instantaneos (sin filtros ni calibracion: umbrales PROVISIONALES).
+    // imageMirrored=false: la imagen elegida del album no esta en espejo; en vivo lo fijara el grupo 2.
+    FaceFeatures feat;
+    ComputeFaceFeatures(img.data(), &feat);
+    const GestureFlags flags = ClassifyInstant(feat, GestureThresholds(), false);
+    if (feat.valid) {
+        rep += "RASGOS roll=" + F("%.1f", feat.rollDeg) + " yaw=" + F("%.1f", feat.yawDeg) + "deg (ratio " +
+               F("%.2f", feat.yawRatio) + ") EAR33=" + F("%.2f", feat.earA) + " EAR263=" + F("%.2f", feat.earB) +
+               " MAR=" + F("%.2f", feat.mar) + "\n";
+        rep += std::string("GESTOS izq=") + (flags.headLeft ? "SI" : "no") + " der=" + (flags.headRight ? "SI" : "no") +
+               " boca=" + (flags.mouthOpen ? "SI" : "no") + " ojos=" + (flags.eyesClosed ? "SI" : "no") + "\n";
+    } else {
+        rep += "RASGOS no validos (geometria degenerada)\n";
+    }
+    // Comprobacion de la hipotesis arriba/abajo: en el recorte alineado, el punto "superior" de cada par
+    // debe tener menor y que el "inferior".
+    {
+        const float *raw = static_cast<const float *>(lmk.Output(ptsIdx));
+        auto y = [&](int idx) { return raw[idx * 3 + 1]; };
+        const struct { const char *name; int up, lo; } pairs[] = {
+            {"A1", lm::kEyeAUpper1, lm::kEyeALower1}, {"A2", lm::kEyeAUpper2, lm::kEyeALower2},
+            {"B1", lm::kEyeBUpper1, lm::kEyeBLower1}, {"B2", lm::kEyeBUpper2, lm::kEyeBLower2},
+            {"labios", lm::kInnerLipUpper, lm::kInnerLipLower}};
+        std::string bad;
+        for (const auto &p : pairs) {
+            if (!(y(p.up) < y(p.lo))) bad += std::string(" ") + p.name;
+        }
+        rep += bad.empty() ? "orden arriba/abajo de parpados y labios: OK\n"
+                           : "orden arriba/abajo INVERTIDO en:" + bad + "\n";
+    }
+
     if (kDumpLandmarksToHilog) {
         for (int base = 0; base < kLandmarkCount; base += 20) {
             std::string line = "LMKDUMP " + std::to_string(base) + ":";
@@ -277,6 +310,12 @@ StaticImageResult RunStaticImageTest(NativeResourceManager *mgr, const uint8_t *
     const float *rawLm = static_cast<const float *>(lmk.Output(ptsIdx));
     const float toCrop = static_cast<float>(kCrop) / static_cast<float>(kLandmarkInput);
     for (int i = 0; i < kLandmarkCount; ++i) cb.Dot(rawLm[i * 3] * toCrop, rawLm[i * 3 + 1] * toCrop, 1, 255, 0, 0);
+    // Puntos que usan los rasgos del hito 3, en cian y mas grandes, para comprobar a ojo que son los correctos.
+    const int used[] = {lm::kEyeAOuter, lm::kEyeAInner, lm::kEyeAUpper1, lm::kEyeALower1, lm::kEyeAUpper2,
+                        lm::kEyeALower2, lm::kEyeBOuter, lm::kEyeBInner, lm::kEyeBUpper1, lm::kEyeBLower1,
+                        lm::kEyeBUpper2, lm::kEyeBLower2, lm::kInnerLipUpper, lm::kInnerLipLower,
+                        lm::kMouthCornerA, lm::kMouthCornerB, lm::kNoseTip, lm::kFaceEdgeA, lm::kFaceEdgeB};
+    for (int idx : used) cb.Dot(rawLm[idx * 3] * toCrop, rawLm[idx * 3 + 1] * toCrop, 3, 0, 255, 255);
 
     const int compW = res.overlayWidth + kCrop;
     const int compH = std::max(res.overlayHeight, kCrop);

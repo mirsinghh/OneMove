@@ -6,6 +6,7 @@
 #include "rawfile/raw_file_manager.h"
 #include "vision/ms_selftest.h"
 #include "vision/static_image_test.h"
+#include "vision/live_napi.h"
 
 static napi_value Add(napi_env env, napi_callback_info info)
 {
@@ -124,6 +125,7 @@ static napi_value Init(napi_env env, napi_value exports)
         { "runStaticImage", nullptr, RunStaticImageNapi, nullptr, nullptr, nullptr, napi_default, nullptr }
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
+    RegisterLiveNapi(env, exports);  // Grupo 1: prueba de video en vivo
     return exports;
 }
 EXTERN_C_END
