@@ -1,0 +1,162 @@
+import { camera } from '@kit.CameraKit';
+import { abilityAccessCtrl, common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import native from 'libentry.so';
+
+const DOMAIN = 0x4D41;
+const TAG = 'CameraService';
+const ANALYSIS_MIN_WIDTH = 640;
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+export interface CameraPlan {
+  preview: Size;
+  analysis: Size;
+  rotationDeg: number;
+}
+
+export async function requestCameraPermission(context: common.UIAbilityContext): Promise<boolean> {
+  const atManager = abilityAccessCtrl.createAtManager();
+  const result = await atManager.requestPermissionsFromUser(context, ['ohos.permission.CAMERA']);
+  return result.authResults.length > 0 &&
+    result.authResults[0] === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
+}
+
+function aspect(p: camera.Profile): number {
+  return p.size.width / p.size.height;
+}
+
+/**
+ * Front camera with two preview streams:
+ *  - "preview": shown on screen via an XComponent surface.
+ *  - "analysis": a small stream delivered to the native ImageReceiver (C++), off the UI thread.
+ */
+export class CameraService {
+  private manager: camera.CameraManager | undefined = undefined;
+  private device: camera.CameraDevice | undefined = undefined;
+  private previewProfile: camera.Profile | undefined = undefined;
+  private analysisProfile: camera.Profile | undefined = undefined;
+  private input: camera.CameraInput | undefined = undefined;
+  private session: camera.PhotoSession | undefined = undefined;
+  private previewOutput: camera.PreviewOutput | undefined = undefined;
+  private analysisOutput: camera.PreviewOutput | undefined = undefined;
+  private running: boolean = false;
+
+  /** Picks the front camera and the stream sizes. Throws if unavailable. */
+  prepare(context: common.Context): CameraPlan {
+    this.manager = camera.getCameraManager(context);
+    const front = this.manager.getSupportedCameras()
+      .find((d: camera.CameraDevice) => d.cameraPosition === camera.CameraPosition.CAMERA_POSITION_FRONT);
+    if (front === undefined) {
+      throw new Error('No front camera found');
+    }
+    this.device = front;
+
+    const caps = this.manager.getSupportedOutputCapability(front, camera.SceneMode.NORMAL_PHOTO);
+    const yuv = caps.previewProfiles
+      .filter((p: camera.Profile) => p.format === camera.CameraFormat.CAMERA_FORMAT_YUV_420_SP);
+    const profiles = yuv.length > 0 ? yuv : caps.previewProfiles;
+    if (profiles.length === 0) {
+      throw new Error('Front camera has no preview profiles');
+    }
+    profiles.forEach((p: camera.Profile) => {
+      hilog.info(DOMAIN, TAG, 'profile %{public}dx%{public}d fmt=%{public}d', p.size.width, p.size.height, p.format);
+    });
+
+    // Display: largest 16:9 up to 1920 wide, else the largest available.
+    const byArea = profiles.slice().sort((a: camera.Profile, b: camera.Profile) =>
+      b.size.width * b.size.height - a.size.width * a.size.height);
+    this.previewProfile = byArea.find((p: camera.Profile) =>
+      p.size.width <= 1920 && Math.abs(aspect(p) - 16 / 9) < 0.01) ?? byArea[0];
+
+    // Analysis: same aspect ratio, smallest with width >= 640, else the smallest overall.
+    const target = aspect(this.previewProfile);
+    const sameAspect = byArea.filter((p: camera.Profile) => Math.abs(aspect(p) - target) < 0.01).reverse();
+    this.analysisProfile = sameAspect.find((p: camera.Profile) => p.size.width >= ANALYSIS_MIN_WIDTH) ??
+      byArea[byArea.length - 1];
+
+    return {
+      preview: { width: this.previewProfile.size.width, height: this.previewProfile.size.height },
+      analysis: { width: this.analysisProfile.size.width, height: this.analysisProfile.size.height },
+      rotationDeg: front.cameraOrientation
+    };
+  }
+
+  async start(previewSurfaceId: string): Promise<void> {
+    if (this.running) {
+      return;
+    }
+    if (this.manager === undefined || this.device === undefined || this.previewProfile === undefined ||
+      this.analysisProfile === undefined) {
+      throw new Error('CameraService.prepare() must be called first');
+    }
+    try {
+      const analysisSurfaceId = native.startFramePipeline(
+        this.analysisProfile.size.width, this.analysisProfile.size.height, this.device.cameraOrientation);
+
+      this.input = this.manager.createCameraInput(this.device);
+      await this.input.open();
+      this.previewOutput = this.manager.createPreviewOutput(this.previewProfile, previewSurfaceId);
+      this.analysisOutput = this.manager.createPreviewOutput(this.analysisProfile, analysisSurfaceId);
+
+      this.session = this.manager.createSession<camera.PhotoSession>(camera.SceneMode.NORMAL_PHOTO);
+      this.session.on('error', (err: BusinessError) => {
+        hilog.error(DOMAIN, TAG, 'session error %{public}d', err.code);
+      });
+      this.session.beginConfig();
+      this.session.addInput(this.input);
+      this.session.addOutput(this.previewOutput);
+      this.session.addOutput(this.analysisOutput);
+      await this.session.commitConfig();
+      await this.session.start();
+      this.running = true;
+      hilog.info(DOMAIN, TAG, 'camera started');
+    } catch (e) {
+      const err = e as BusinessError;
+      hilog.error(DOMAIN, TAG, 'start failed: %{public}d %{public}s', err.code, err.message);
+      await this.stop();
+      throw new Error(`Camera start failed (${err.code}): ${err.message}`);
+    }
+  }
+
+  /** Releases everything. Safe to call multiple times and after a failed start. */
+  async stop(): Promise<void> {
+    this.running = false;
+    try {
+      if (this.session !== undefined) {
+        await this.session.stop();
+        await this.session.release();
+      }
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'session release: %{public}s', (e as BusinessError).message);
+    }
+    try {
+      if (this.previewOutput !== undefined) {
+        await this.previewOutput.release();
+      }
+      if (this.analysisOutput !== undefined) {
+        await this.analysisOutput.release();
+      }
+      if (this.input !== undefined) {
+        await this.input.close();
+      }
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'output/input release: %{public}s', (e as BusinessError).message);
+    }
+    this.session = undefined;
+    this.previewOutput = undefined;
+    this.analysisOutput = undefined;
+    this.input = undefined;
+    // Stop native receiver last, after the camera stopped producing frames into it.
+    native.stopFramePipeline();
+    hilog.info(DOMAIN, TAG, 'camera stopped');
+  }
+
+  isRunning(): boolean {
+    return this.running;
+  }
+}

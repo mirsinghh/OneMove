@@ -1,0 +1,244 @@
+import { ActionBinding, UserProfile } from '../models/Models';
+import { profileService } from '../services/ProfileService';
+import { actionLabel, gestureLabel, modeLabel, Palette } from '../components/Labels';
+import { iconFor } from '../components/Icons';
+import { careLinkServer } from '../services/CareLinkServer';
+import { CARELINK_PORT } from '../services/CareLinkProtocol';
+import { localIPv4 } from '../services/NetInfo';
+
+/** Caregiver mode (touch): choose the active profile and app settings. */
+@Entry
+@Component
+struct Caregiver {
+  @State activeId: string = profileService.active().id;
+  @State showMock: boolean = profileService.isMockPanelVisible();
+  private profiles: UserProfile[] = profileService.profiles();
+  @State localAddress: string = '';
+  @State linkedCaregivers: number = careLinkServer.connectedCaregivers();
+  private unsubscribeClients: (() => void) | undefined = undefined;
+
+  aboutToAppear(): void {
+    const ip = localIPv4();
+    this.localAddress = ip.length > 0 ? `${ip}:${CARELINK_PORT}` : '';
+    this.unsubscribeClients = careLinkServer.onClientsChanged((n: number) => {
+      this.linkedCaregivers = n;
+    });
+  }
+
+  aboutToDisappear(): void {
+    if (this.unsubscribeClients !== undefined) {
+      this.unsubscribeClients();
+    }
+  }
+
+  @Builder
+  sectionTitle(text: string) {
+    Text(text)
+      .fontSize(13)
+      .fontWeight(FontWeight.Bold)
+      .letterSpacing(1)
+      .fontColor(Palette.MUTED)
+      .margin({ top: 8 })
+  }
+
+  @Builder
+  profileCard(p: UserProfile) {
+    Column({ space: 8 }) {
+      Row({ space: 10 }) {
+        Text(p.name)
+          .fontSize(22)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.TEXT)
+          .layoutWeight(1)
+        if (this.activeId === p.id) {
+          Row({ space: 4 }) {
+            Image(iconFor('check'))
+              .width(14)
+              .height(14)
+              .fillColor('#FFFFFF')
+            Text('Active')
+              .fontSize(13)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#FFFFFF')
+          }
+          .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+          .backgroundColor(Palette.GREEN)
+          .borderRadius(14)
+        }
+      }
+      .width('100%')
+      Text(p.template)
+        .fontSize(14)
+        .fontColor(Palette.MUTED)
+      Text(`${modeLabel(p.navigationMode)} · interval ${p.scanIntervalMs / 1000} s`)
+        .fontSize(13)
+        .fontColor(Palette.MUTED)
+      Column({ space: 4 }) {
+        ForEach(p.bindings.filter((b: ActionBinding) => b.enabled), (b: ActionBinding) => {
+          Row() {
+            Text(gestureLabel(b.gesture))
+              .fontSize(14)
+              .fontColor(Palette.TEXT)
+              .layoutWeight(1)
+            Text(actionLabel(b.action))
+              .fontSize(14)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Palette.BLUE)
+          }
+          .width('100%')
+        }, (b: ActionBinding) => `${p.id}-${b.gesture}`)
+      }
+      .width('100%')
+      .padding(10)
+      .backgroundColor(Palette.BG)
+      .borderRadius(12)
+    }
+    .alignItems(HorizontalAlign.Start)
+    .width('100%')
+    .padding(16)
+    .backgroundColor(Palette.SURFACE)
+    .borderRadius(20)
+    .border({ width: 2, color: this.activeId === p.id ? Palette.GREEN : Color.Transparent })
+    .onClick(() => {
+      profileService.setActive(p.id);
+      this.activeId = p.id;
+    })
+  }
+
+  @Builder
+  actionButton(label: string, color: string, onTap: () => void) {
+    Text(label)
+      .fontSize(17)
+      .fontWeight(FontWeight.Bold)
+      .fontColor('#FFFFFF')
+      .textAlign(TextAlign.Center)
+      .width('100%')
+      .height(56)
+      .backgroundColor(color)
+      .borderRadius(18)
+      .onClick(onTap)
+  }
+
+  @Builder
+  secondaryButton(label: string, onTap: () => void) {
+    Text(label)
+      .fontSize(16)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(Palette.TEXT)
+      .textAlign(TextAlign.Center)
+      .width('100%')
+      .height(52)
+      .backgroundColor(Palette.SURFACE)
+      .borderRadius(18)
+      .border({ width: 1, color: Palette.BORDER })
+      .onClick(onTap)
+  }
+
+  build() {
+    Scroll() {
+      Column({ space: 12 }) {
+        Text('Caregiver mode')
+          .fontSize(30)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.TEXT)
+
+        this.sectionTitle('PROFILES · TAP ONE TO ACTIVATE')
+        ForEach(this.profiles, (p: UserProfile) => {
+          this.profileCard(p)
+        }, (p: UserProfile) => p.id)
+
+        this.sectionTitle('SETTINGS')
+        Row() {
+          Column({ space: 2 }) {
+            Text('Simulation panel')
+              .fontSize(16)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Palette.TEXT)
+            Text('Mock Engine buttons to test without a camera')
+              .fontSize(13)
+              .fontColor(Palette.MUTED)
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+          Toggle({ type: ToggleType.Switch, isOn: this.showMock })
+            .selectedColor(Palette.BLUE)
+            .onChange((on: boolean) => {
+              this.showMock = on;
+              profileService.setMockPanelVisible(on);
+            })
+        }
+        .width('100%')
+        .padding(16)
+        .backgroundColor(Palette.SURFACE)
+        .borderRadius(20)
+
+        this.sectionTitle('CAREGIVER LINK')
+        Column({ space: 8 }) {
+          Text('A caregiver can follow alerts live from their own phone on the same Wi-Fi.')
+            .fontSize(13)
+            .fontColor(Palette.MUTED)
+          Row() {
+            Column({ space: 2 }) {
+              Text('This device')
+                .fontSize(12)
+                .fontColor(Palette.MUTED)
+              Text(this.localAddress.length > 0 ? this.localAddress : 'No network')
+                .fontSize(18)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(Palette.TEXT)
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+            Column({ space: 2 }) {
+              Text('Pairing code')
+                .fontSize(12)
+                .fontColor(Palette.MUTED)
+              Text(profileService.getPairingCode())
+                .fontSize(22)
+                .fontWeight(FontWeight.Bold)
+                .letterSpacing(3)
+                .fontColor(Palette.BLUE)
+            }
+            .alignItems(HorizontalAlign.End)
+          }
+          .width('100%')
+          Text(this.linkedCaregivers === 1 ? '1 caregiver connected' : `${this.linkedCaregivers} caregivers connected`)
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.linkedCaregivers > 0 ? Palette.GREEN : Palette.MUTED)
+        }
+        .alignItems(HorizontalAlign.Start)
+        .width('100%')
+        .padding(16)
+        .backgroundColor(Palette.SURFACE)
+        .borderRadius(20)
+        this.secondaryButton('Use this device as a caregiver monitor', () => {
+          profileService.setRole('caregiver');
+          const router = this.getUIContext().getRouter();
+          router.clear();
+          router.replaceUrl({ url: 'pages/CaregiverMonitor' });
+        })
+
+        this.sectionTitle('DIAGNOSTICS')
+        this.secondaryButton('Camera diagnostics',
+          () => this.getUIContext().getRouter().pushUrl({ url: 'pages/CameraTest' }))
+        this.secondaryButton('Vision self-test (group 1)',
+          () => this.getUIContext().getRouter().pushUrl({ url: 'pages/VisionSelfTest' }))
+
+        Blank().height(8)
+        this.actionButton('Back to user mode', Palette.BLUE, () => this.getUIContext().getRouter().back())
+
+        Text('OneMove is not a medical device and does not replace emergency services. ' +
+          'Camera images are processed on the device and never stored.')
+          .fontSize(12)
+          .fontColor(Palette.MUTED)
+          .margin({ top: 4 })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .padding({ left: 16, right: 16, top: 52, bottom: 28 })
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(Palette.BG)
+  }
+}
