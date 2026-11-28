@@ -31,14 +31,14 @@ export const DEFAULT_MESSAGES: CareMessage[] = [
 ];
 
 /** Eyes only: a single long blink selects while the app scans. */
-const ANA: UserProfile = {
+const ANNA: UserProfile = {
   schemaVersion: SCHEMA_VERSION,
-  id: 'ana',
-  name: 'Ana',
+  id: 'anna',
+  name: 'Anna',
   template: 'Eyes only · auto scanning',
   calibration: {
     schemaVersion: SCHEMA_VERSION,
-    profileId: 'ana',
+    profileId: 'anna',
     gestures: [gesture(Gestures.EYES_CLOSED, 800, 1200)]
   },
   bindings: [bind(Gestures.EYES_CLOSED, Actions.SELECT)],
@@ -47,15 +47,18 @@ const ANA: UserProfile = {
   layoutSide: 'center'
 };
 
-/** Weak left side: head left/right navigates, the right (strong) eye winks to select. */
-const LUIS: UserProfile = {
+/**
+ * Weak left side after a stroke: head left/right navigates, the right (strong) eye winks to select.
+ * layoutSide 'right' keeps options away from a neglected left visual field (hemispatial neglect).
+ */
+const LEO: UserProfile = {
   schemaVersion: SCHEMA_VERSION,
-  id: 'luis',
-  name: 'Luis',
-  template: 'Head + right-eye wink · direct navigation · layout shifted right',
+  id: 'leo',
+  name: 'Leo',
+  template: 'Head + right-eye wink · direct navigation · layout shifted right for left-side neglect',
   calibration: {
     schemaVersion: SCHEMA_VERSION,
-    profileId: 'luis',
+    profileId: 'leo',
     gestures: [
       gesture(Gestures.HEAD_LEFT, 300, 600),
       gesture(Gestures.HEAD_RIGHT, 300, 600),
@@ -72,4 +75,4 @@ const LUIS: UserProfile = {
   layoutSide: 'right'
 };
 
-export const DEFAULT_PROFILES: UserProfile[] = [ANA, LUIS];
+export const DEFAULT_PROFILES: UserProfile[] = [ANNA, LEO];

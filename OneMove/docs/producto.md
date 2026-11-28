@@ -100,9 +100,9 @@ Fuente: `toolchains/lib/PermissionDefinitions.json` y `.d.ts`.
 | Receptor del cuidador | — | ✅ |
 
 ## Demo propuesta (2 perfiles, criterio del §15)
-1. **Perfil "Ana", con ELA:** solo `EYES_CLOSED` y escaneo automático. Envía "Necesito ir al baño",
+1. **Perfil "Anna", con ELA:** solo `EYES_CLOSED` y escaneo automático. Envía "Necesito ir al baño",
    el teléfono suena y el emulador recibe el aviso.
-2. **Perfil "Luis", con ictus y hemiplejia izquierda:** `HEAD_LEFT/RIGHT` + `WINK_RIGHT` (el ojo bueno),
+2. **Perfil "Leo", con ictus y hemiplejia izquierda:** `HEAD_LEFT/RIGHT` + `WINK_RIGHT` (el ojo bueno),
    navegación directa y diseño desplazado a la derecha. Envía "Me he hecho daño".
 
 ## Pendiente
