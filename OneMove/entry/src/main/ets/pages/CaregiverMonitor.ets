@@ -6,7 +6,7 @@ import { careLinkServer } from '../services/CareLinkServer';
 import { profileService } from '../services/ProfileService';
 import { Palette, toneColor, toneInk } from '../components/Labels';
 import { iconFor } from '../components/Icons';
-import { AppInputStyle } from '../components/Ui';
+import { FormField } from '../components/FieldStyle';
 
 class Overall {
   title: string = '';
@@ -320,18 +320,20 @@ struct CaregiverMonitor {
       Text(`On the patient device open Caregiver → Caregiver link. Both devices must be on the same Wi-Fi.`)
         .fontSize(13)
         .fontColor(Palette.MUTED)
-      TextInput({ placeholder: `IP address, e.g. 192.168.1.20 (port ${CARELINK_PORT})`, text: this.hostInput })
-        .attributeModifier(new AppInputStyle(Palette.BG))
-        .onChange((v: string) => {
+      FormField({
+        label: 'Patient device address', placeholder: `192.168.1.20 (port ${CARELINK_PORT})`,
+        value: this.hostInput, maxLength: 40,
+        onValue: (v: string) => {
           this.hostInput = v;
-        })
-      TextInput({ placeholder: '4-digit pairing code', text: this.codeInput })
-        .attributeModifier(new AppInputStyle(Palette.BG))
-        .type(InputType.Number)
-        .maxLength(4)
-        .onChange((v: string) => {
+        }
+      })
+      FormField({
+        label: 'Pairing code', placeholder: '4 digits', value: this.codeInput, maxLength: 4,
+        inputType: InputType.Number,
+        onValue: (v: string) => {
           this.codeInput = v;
-        })
+        }
+      })
       Text('Connect')
         .fontSize(17)
         .fontWeight(FontWeight.Bold)
@@ -345,9 +347,6 @@ struct CaregiverMonitor {
     }
     .alignItems(HorizontalAlign.Start)
     .width('100%')
-    .padding(16)
-    .backgroundColor(Palette.SURFACE)
-    .borderRadius(20)
   }
 
   build() {
@@ -383,9 +382,11 @@ struct CaregiverMonitor {
           this.pairingCard()
         } else {
           this.overallCard()
-          if (this.activeAlert() !== undefined) {
-            this.activeAlertCard(this.activeAlert() as AlertItem)
-          }
+          // Keyed by id + status so the card is rebuilt when it changes (e.g. to "on the way"): a @Builder's
+          // value parameters alone would not refresh.
+          ForEach(this.activeAlert() !== undefined ? [this.activeAlert() as AlertItem] : [], (a: AlertItem) => {
+            this.activeAlertCard(a)
+          }, (a: AlertItem) => `${a.alertId}-${a.status}`)
           Text('RECENT ALERTS')
             .fontSize(13)
             .fontWeight(FontWeight.Bold)

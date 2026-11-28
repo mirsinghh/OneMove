@@ -3,7 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CameraPlan } from '../services/CameraService';
 import { EngineSession } from '../services/EngineSession';
 import { ActionMapper, enabledGesturesOf } from '../engine/ActionMapper';
-import { DEFAULT_MESSAGES } from '../models/Defaults';
+import { DEFAULT_MESSAGES, GRID_CENTER, SCAN_ORDER } from '../models/Defaults';
 import { ActionBinding, Actions, CareMessage, GestureEvent, NavigationModes, UserProfile } from '../models/Models';
 import { gestureBus } from '../services/GestureBus';
 import { profileService } from '../services/ProfileService';
@@ -70,7 +70,7 @@ struct Index {
     this.showMock = profileService.isMockPanelVisible();
     this.mapper = new ActionMapper(this.profile);
     this.confirming = undefined;
-    this.focus = 0;
+    this.focus = GRID_CENTER; // selection always starts at the centre tile
     this.tracking = gestureBus.isTracking();
     this.unsubscribers.push(gestureBus.onGesture((e: GestureEvent) => this.onGesture(e)));
     this.unsubscribers.push(gestureBus.onTracking((t: boolean) => {
@@ -86,6 +86,15 @@ struct Index {
     if (!this.keepCameraOnHide) {
       this.stopCamera(); // e.g. the caregiver area opens camera diagnostics, which needs the pipeline
     }
+  }
+
+  /** Back while confirming a message = "No, go back" (instead of leaving the app). */
+  onBackPress(): boolean {
+    if (this.confirming !== undefined) {
+      this.cancelConfirm();
+      return true;
+    }
+    return false;
   }
 
   private isScanning(): boolean {
@@ -111,9 +120,18 @@ struct Index {
     }
     this.scanTimer = setInterval(() => {
       if (!this.paused && this.tracking) {
-        this.focus = (this.focus + 1) % this.itemCount();
+        this.focus = this.nextScanFocus();
       }
     }, this.profile.scanIntervalMs);
+  }
+
+  /** Grid: centre first, then the urgent cross, then the rest (SCAN_ORDER). Confirmation: alternate. */
+  private nextScanFocus(): number {
+    if (this.confirming !== undefined) {
+      return (this.focus + 1) % this.itemCount();
+    }
+    const i = SCAN_ORDER.indexOf(this.focus);
+    return SCAN_ORDER[(i + 1) % SCAN_ORDER.length];
   }
 
   private onGesture(e: GestureEvent): void {
@@ -176,7 +194,7 @@ struct Index {
 
   private cancelConfirm(): void {
     this.confirming = undefined;
-    this.focus = 0;
+    this.focus = GRID_CENTER;
     this.restartScan();
   }
 
@@ -232,28 +250,19 @@ struct Index {
   }
 
   @Builder
-  statusChip(label: string, dot: string) {
-    Row({ space: 6 }) {
-      Circle({ width: 8, height: 8 })
-        .fill(dot)
-      Text(label)
-        .fontSize(13)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(Palette.TEXT)
-    }
-    .padding({ left: 10, right: 12, top: 6, bottom: 6 })
-    .margin({ right: 8, bottom: 6 })
-    .backgroundColor(Palette.SURFACE)
-    .borderRadius(16)
-  }
-
-  @Builder
   statusBar() {
     Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
-      this.statusChip(this.tracking ? 'Face detected' : 'Face lost · paused',
-        this.tracking ? Palette.GREEN : Palette.RED)
-      this.statusChip(modeLabel(this.profile.navigationMode), Palette.MUTED)
-      if (!this.engineOn || gestureBus.isSimulated()) {
+      if (!this.engineOn && !this.showMock) {
+        // No camera (no permission, emulator) and simulation off: say so instead of a fake "face detected".
+        StatusChip({ label: 'Camera off', dot: Palette.MUTED })
+      } else {
+        StatusChip({
+          label: this.tracking ? 'Face detected' : 'Face lost · paused',
+          dot: this.tracking ? Palette.GREEN : Palette.RED
+        })
+      }
+      StatusChip({ label: modeLabel(this.profile.navigationMode), dot: Palette.MUTED })
+      if (this.showMock) {
         Text('SIMULATED')
           .fontSize(11)
           .fontWeight(FontWeight.Bold)
@@ -451,7 +460,8 @@ struct Index {
       }
       .width('100%')
 
-      if (!this.engineOn || this.showMock) {
+      // Simulation buttons only when enabled in caregiver settings (off by default), never on their own.
+      if (this.showMock) {
         MockPanel({ gestures: enabledGesturesOf(this.profile) })
       }
     }
@@ -459,5 +469,27 @@ struct Index {
     .height('100%')
     .padding({ left: 16, right: 16, top: 44, bottom: 18 })
     .backgroundColor(Palette.BG)
+  }
+}
+
+/** Status pill. A @Component with @Prop (not a @Builder with value params) so it refreshes when its label changes. */
+@Component
+struct StatusChip {
+  @Prop label: string = '';
+  @Prop dot: string = '';
+
+  build() {
+    Row({ space: 6 }) {
+      Circle({ width: 8, height: 8 })
+        .fill(this.dot)
+      Text(this.label)
+        .fontSize(13)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(Palette.TEXT)
+    }
+    .padding({ left: 10, right: 12, top: 6, bottom: 6 })
+    .margin({ right: 8, bottom: 6 })
+    .backgroundColor(Palette.SURFACE)
+    .borderRadius(16)
   }
 }

@@ -4,36 +4,45 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { DEFAULT_PROFILES } from '../models/Defaults';
 import { gestureDef } from '../models/GestureLibrary';
 import { ActionBinding, GestureConfig, UserProfile } from '../models/Models';
+import { JsonFileStore } from './JsonFileStore';
 
 const STORE = 'onemove';
 const KEY_ACTIVE = 'activeProfileId';
 const KEY_SHOW_MOCK = 'showMockPanel';
 const KEY_ROLE = 'deviceRole';
-const KEY_CUSTOM_PROFILES = 'customProfiles';
-const KEY_CALIBRATION_PREFIX = 'calibration_';
 const KEY_PAIR_CODE = 'pairingCode';
 const KEY_TARGET_HOST = 'caregiverTargetHost';
 const KEY_TARGET_CODE = 'caregiverTargetCode';
+// Legacy keys (profiles and calibrations used to live in Preferences; migrated to files on first run).
+const LEGACY_CUSTOM_PROFILES = 'customProfiles';
+const LEGACY_CALIBRATION_PREFIX = 'calibration_';
 
 /** 'patient': the person who sends alerts. 'caregiver': remote monitor that receives them. */
 export type DeviceRole = 'patient' | 'caregiver';
 
 /**
- * Profiles and app settings persisted locally with Preferences.
- * v0: built-in profile templates; only the active profile id and UI flags are stored.
+ * Profiles, calibrations and app settings, all stored locally on the device.
+ *  - Small settings (active profile, role, flags) live in Preferences.
+ *  - Each profile is a JSON file in filesDir/profiles; each calibration a JSON file in filesDir/calibration.
+ *  - Built-in templates (Anna, Leo) can be edited: the edited copy is saved under the same id and
+ *    "Reset" brings the original back.
  */
 export class ProfileService {
   private store: preferences.Preferences | undefined = undefined;
+  private profileFiles: JsonFileStore = new JsonFileStore();
+  private calibrationFiles: JsonFileStore = new JsonFileStore();
   private activeId: string = DEFAULT_PROFILES[0].id;
   private showMock: boolean = false;
-  /** Profiles created by caregivers on this device (the built-in templates are read-only). */
-  private custom: UserProfile[] = [];
+  /** Every profile saved on this device: edited built-ins (same id) and caregiver-created ones. */
+  private saved: UserProfile[] = [];
   private role: DeviceRole = 'patient';
   private pairingCode: string = '';
   private targetHost: string = '';
   private targetCode: string = '';
 
   init(context: common.Context): void {
+    this.profileFiles.init(context.filesDir, 'profiles');
+    this.calibrationFiles.init(context.filesDir, 'calibration');
     try {
       this.store = preferences.getPreferencesSync(context, { name: STORE });
       this.activeId = this.store.getSync(KEY_ACTIVE, DEFAULT_PROFILES[0].id) as string;
@@ -46,23 +55,80 @@ export class ProfileService {
       }
       this.targetHost = this.store.getSync(KEY_TARGET_HOST, '') as string;
       this.targetCode = this.store.getSync(KEY_TARGET_CODE, '') as string;
-      this.custom = JSON.parse(this.store.getSync(KEY_CUSTOM_PROFILES, '[]') as string) as UserProfile[];
+      this.migrateLegacy();
     } catch (e) {
       hilog.error(0x4D41, 'ProfileService', 'init failed: %{public}s', JSON.stringify(e));
     }
+    this.loadSaved();
   }
 
-  /** Built-in templates first, then the profiles created on this device. */
+  private loadSaved(): void {
+    const out: UserProfile[] = [];
+    this.profileFiles.list().forEach((name: string) => {
+      try {
+        const p = JSON.parse(this.profileFiles.read(name)) as UserProfile;
+        if (p !== null && typeof p.id === 'string' && p.id.length > 0) {
+          out.push(p);
+        }
+      } catch (e) {
+        hilog.error(0x4D41, 'ProfileService', 'bad profile file %{public}s', name);
+      }
+    });
+    out.sort((a: UserProfile, b: UserProfile) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0));
+    this.saved = out;
+  }
+
+  /** One-time move of profiles/calibrations that older builds kept in Preferences. */
+  private migrateLegacy(): void {
+    if (this.store === undefined) {
+      return;
+    }
+    const legacy = this.store.getSync(LEGACY_CUSTOM_PROFILES, '') as string;
+    if (legacy.length > 0) {
+      try {
+        (JSON.parse(legacy) as UserProfile[]).forEach((p: UserProfile) => {
+          this.profileFiles.write(p.id, JSON.stringify(p));
+        });
+      } catch (e) {
+        hilog.error(0x4D41, 'ProfileService', 'legacy profiles unreadable');
+      }
+      this.store.deleteSync(LEGACY_CUSTOM_PROFILES);
+    }
+    const all = this.store.getAllSync() as Record<string, Object>;
+    Object.keys(all).filter((k: string) => k.startsWith(LEGACY_CALIBRATION_PREFIX)).forEach((k: string) => {
+      const json = all[k] as string;
+      if (typeof json === 'string' && json.length > 0) {
+        this.calibrationFiles.write(k.substring(LEGACY_CALIBRATION_PREFIX.length), json);
+      }
+      this.store?.deleteSync(k);
+    });
+    this.store.flushSync();
+  }
+
+  /** Built-in templates (or their edited version) first, then the profiles created on this device. */
   profiles(): UserProfile[] {
-    return DEFAULT_PROFILES.concat(this.custom);
+    const builtIn = DEFAULT_PROFILES.map((d: UserProfile) =>
+      this.saved.find((s: UserProfile) => s.id === d.id) ?? d);
+    const created = this.saved.filter((s: UserProfile) => !this.isBuiltIn(s.id));
+    return builtIn.concat(created);
   }
 
   active(): UserProfile {
-    return this.profiles().find((p: UserProfile) => p.id === this.activeId) ?? DEFAULT_PROFILES[0];
+    return this.profiles().find((p: UserProfile) => p.id === this.activeId) ?? this.profiles()[0];
   }
 
+  isBuiltIn(id: string): boolean {
+    return DEFAULT_PROFILES.some((p: UserProfile) => p.id === id);
+  }
+
+  /** Created by a caregiver on this device (can be deleted). */
   isCustom(id: string): boolean {
-    return this.custom.some((p: UserProfile) => p.id === id);
+    return !this.isBuiltIn(id) && this.saved.some((p: UserProfile) => p.id === id);
+  }
+
+  /** A built-in template that has been edited on this device (can be reset). */
+  isModifiedBuiltIn(id: string): boolean {
+    return this.isBuiltIn(id) && this.saved.some((p: UserProfile) => p.id === id);
   }
 
   find(id: string): UserProfile | undefined {
@@ -80,14 +146,18 @@ export class ProfileService {
   }
 
   /**
-   * Saves a caregiver-created profile (adds or replaces by id). The per-gesture config is rebuilt from the
-   * bindings, keeping what already existed, so the engine, the mapper and the calibration always agree.
+   * Saves a profile (adds or replaces by id; built-in ids save an edited copy). The per-gesture config is
+   * rebuilt from the bindings, keeping the existing per-gesture settings, so the engine, the mapper and the
+   * calibration always agree. Returns false if it could not be written.
    */
-  saveCustom(profile: UserProfile): void {
+  saveProfile(profile: UserProfile): boolean {
     const p = this.clone(profile);
     p.calibration.profileId = p.id;
     const kept: GestureConfig[] = [];
     p.bindings.forEach((b: ActionBinding) => {
+      if (kept.some((g: GestureConfig) => g.gesture === b.gesture)) {
+        return;
+      }
       const existing = p.calibration.gestures.find((g: GestureConfig) => g.gesture === b.gesture);
       if (existing !== undefined) {
         existing.enabled = b.enabled;
@@ -106,26 +176,44 @@ export class ProfileService {
       });
     });
     p.calibration.gestures = kept;
-    const i = this.custom.findIndex((x: UserProfile) => x.id === p.id);
-    if (i >= 0) {
-      this.custom[i] = p;
-    } else {
-      this.custom.push(p);
+    p.updatedAt = Date.now();
+    if (!this.profileFiles.write(p.id, JSON.stringify(p))) {
+      return false;
     }
-    this.save(KEY_CUSTOM_PROFILES, JSON.stringify(this.custom));
+    const i = this.saved.findIndex((x: UserProfile) => x.id === p.id);
+    if (i >= 0) {
+      this.saved[i] = p;
+    } else {
+      this.saved.push(p);
+    }
+    return true;
   }
 
-  /** Deletes a custom profile and its saved calibration. Built-in templates cannot be deleted. */
+  /** Kept for callers of the previous API. */
+  saveCustom(profile: UserProfile): boolean {
+    return this.saveProfile(profile);
+  }
+
+  /** Deletes a caregiver-created profile and its calibration. Built-in templates cannot be deleted. */
   deleteCustom(id: string): void {
     if (!this.isCustom(id)) {
       return;
     }
-    this.custom = this.custom.filter((p: UserProfile) => p.id !== id);
-    this.save(KEY_CUSTOM_PROFILES, JSON.stringify(this.custom));
+    this.profileFiles.remove(id);
+    this.saved = this.saved.filter((p: UserProfile) => p.id !== id);
     this.clearCalibration(id);
     if (this.activeId === id) {
       this.setActive(DEFAULT_PROFILES[0].id);
     }
+  }
+
+  /** Brings a built-in template back to its original settings (its calibration is kept). */
+  resetBuiltIn(id: string): void {
+    if (!this.isModifiedBuiltIn(id)) {
+      return;
+    }
+    this.profileFiles.remove(id);
+    this.saved = this.saved.filter((p: UserProfile) => p.id !== id);
   }
 
   setActive(id: string): void {
@@ -144,22 +232,20 @@ export class ProfileService {
 
   /** CalibrationProfile JSON saved after calibrating this profile on this device ('' = never calibrated). */
   getCalibration(profileId: string): string {
-    if (this.store === undefined) {
-      return '';
-    }
-    try {
-      return this.store.getSync(KEY_CALIBRATION_PREFIX + profileId, '') as string;
-    } catch (e) {
-      return '';
-    }
+    return this.calibrationFiles.read(profileId);
   }
 
-  setCalibration(profileId: string, json: string): void {
-    this.save(KEY_CALIBRATION_PREFIX + profileId, json);
+  /** When the profile was last calibrated (ms), or 0. */
+  calibratedAt(profileId: string): number {
+    return this.calibrationFiles.modifiedMs(profileId);
+  }
+
+  setCalibration(profileId: string, json: string): boolean {
+    return this.calibrationFiles.write(profileId, json);
   }
 
   clearCalibration(profileId: string): void {
-    this.save(KEY_CALIBRATION_PREFIX + profileId, '');
+    this.calibrationFiles.remove(profileId);
   }
 
   getRole(): DeviceRole {
@@ -197,7 +283,7 @@ export class ProfileService {
     }
     try {
       this.store.putSync(key, value);
-      this.store.flush();
+      this.store.flushSync();
     } catch (e) {
       hilog.error(0x4D41, 'ProfileService', 'save failed: %{public}s', JSON.stringify(e));
     }

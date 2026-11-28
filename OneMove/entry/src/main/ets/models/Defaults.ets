@@ -21,17 +21,33 @@ function bind(g: string, action: string): ActionBinding {
   return { gesture: g, action: action, enabled: true };
 }
 
+/**
+ * The 3x3 message grid, in visual (reading) order. Selection always starts at the centre and the three
+ * urgent messages sit right above, left and right of it, so any of them is ONE movement away:
+ *
+ *   thirsty   [HURT]   hungry
+ *   [PAIN]     fine    [COME]
+ *   posture   toilet   temperature
+ *
+ * "I am fine" is the centre: harmless if selected by accident (it also asks for confirmation) and a quick
+ * answer to "are you OK?". The toilet, the most frequent need, is right below it.
+ */
 export const DEFAULT_MESSAGES: CareMessage[] = [
-  { id: 'hurt', text: 'I am hurt', icon: 'bandage', tone: 'urgent', urgent: true },
-  { id: 'pain', text: 'I am in pain', icon: 'bolt', tone: 'urgent', urgent: true },
-  { id: 'come', text: 'Please come', icon: 'bell', tone: 'urgent', urgent: true },
-  { id: 'toilet', text: 'I need the toilet', icon: 'wc', tone: 'need', urgent: false },
   { id: 'thirsty', text: 'I am thirsty', icon: 'drink', tone: 'need', urgent: false },
+  { id: 'hurt', text: 'I am hurt', icon: 'bandage', tone: 'urgent', urgent: true },
   { id: 'hungry', text: 'I am hungry', icon: 'food', tone: 'need', urgent: false },
+  { id: 'pain', text: 'I am in pain', icon: 'bolt', tone: 'urgent', urgent: true },
+  { id: 'ok', text: 'I am fine', icon: 'check_circle', tone: 'ok', urgent: false },
+  { id: 'come', text: 'Please come', icon: 'bell', tone: 'urgent', urgent: true },
   { id: 'posture', text: 'Change my position', icon: 'bed', tone: 'comfort', urgent: false },
-  { id: 'temperature', text: 'I am cold or hot', icon: 'thermo', tone: 'comfort', urgent: false },
-  { id: 'ok', text: 'I am fine', icon: 'check_circle', tone: 'ok', urgent: false }
+  { id: 'toilet', text: 'I need the toilet', icon: 'wc', tone: 'need', urgent: false },
+  { id: 'temperature', text: 'I am cold or hot', icon: 'thermo', tone: 'comfort', urgent: false }
 ];
+
+/** Index of the centre tile, where the focus starts every time. */
+export const GRID_CENTER: number = 4;
+/** Auto-scanning order: centre, then the urgent cross (up, left, right), then the rest, then back to centre. */
+export const SCAN_ORDER: number[] = [4, 1, 3, 5, 7, 0, 2, 6, 8];
 
 /** Eyes only: a single long blink selects while the app scans. */
 const ANNA: UserProfile = {

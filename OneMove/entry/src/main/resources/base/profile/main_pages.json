@@ -8,6 +8,7 @@
     "pages/VisionSelfTest",
     "pages/VideoTest",
     "pages/Calibration",
-    "pages/ProfileEditor"
+    "pages/ProfileEditor",
+    "pages/ActivityDashboard"
   ]
 }

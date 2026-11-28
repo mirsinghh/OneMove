@@ -3,6 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { profileService } from '../services/ProfileService';
 import { careLinkServer } from '../services/CareLinkServer';
+import { alertLog } from '../services/AlertLog';
 
 const DOMAIN = 0x0000;
 
@@ -14,6 +15,7 @@ export default class EntryAbility extends UIAbility {
       hilog.error(DOMAIN, 'testTag', 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
     }
     profileService.init(this.context);
+    alertLog.init(this.context);
     if (profileService.getRole() === 'patient') {
       careLinkServer.start(); // lets paired caregiver devices on the LAN follow alerts live
     }

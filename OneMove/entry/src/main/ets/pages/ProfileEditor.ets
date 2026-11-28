@@ -1,15 +1,20 @@
 import { hasErrors, ProfileIssue, validateProfile } from '../engine/ProfileValidation';
 import { availableGestures, gestureDef, GestureDef } from '../models/GestureLibrary';
 import {
-  ActionBinding, Actions, LayoutSide, NavigationModes, SCHEMA_VERSION, UserProfile, VoluntaryFilters
+  ActionBinding, Actions, GestureConfig, LayoutSide, NavigationModes, PatientInfo, SCHEMA_VERSION, UserProfile,
+  VoluntaryFilters
 } from '../models/Models';
 import { actionLabel, gestureLabel, Palette } from '../components/Labels';
-import { AppInputStyle } from '../components/Ui';
 import { profileService } from '../services/ProfileService';
+import { FormField } from '../components/FieldStyle';
 
-/** How the editor was opened: 'edit' a custom profile, 'copy' any profile, or 'new' blank one. */
+/** How the editor was opened: 'edit' any existing profile, 'copy' any profile, or 'new' blank one. */
 interface EditorParams {
   mode: string;
+  id: string;
+}
+
+interface CalibrationParams {
   id: string;
 }
 
@@ -18,10 +23,17 @@ const ACTIONS: string[] = [Actions.SELECT, Actions.NEXT_ELEMENT, Actions.PREVIOU
 const SCAN_INTERVALS_MS: number[] = [1500, 2000, 3000, 4000];
 const SIDES: LayoutSide[] = ['center', 'left', 'right'];
 
+function formatDate(ms: number): string {
+  const d = new Date(ms);
+  const two = (n: number): string => n.toString().padStart(2, '0');
+  return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
 /**
- * Caregiver editor for one person's profile: which gesture triggers which action, how the grid is navigated
- * and where it sits on screen. Built-in templates are never changed: they are copied first. A profile that
- * would leave the person stuck (nothing selects) cannot be saved.
+ * Caregiver editor for one person's profile: who the person is, which gesture triggers which action, how the
+ * grid is navigated and where it sits on screen, and their facial reference (calibration).
+ * Any profile can be edited; built-in templates keep a "Reset" to their original settings.
+ * A profile that would leave the person stuck (nothing selects) cannot be saved.
  */
 @Entry
 @Component
@@ -32,25 +44,50 @@ struct ProfileEditor {
   @State side: LayoutSide = 'center';
   @State voluntary: string = VoluntaryFilters.NORMAL;
   @State bindings: ActionBinding[] = [];
+  @State condition: string = '';
+  @State abilities: string = '';
+  @State communication: string = '';
+  @State contactName: string = '';
+  @State contactPhone: string = '';
+  @State saveError: string = '';
+  @State calibratedAt: number = 0;
+  @State existsOnDevice: boolean = false;
   private profileId: string = '';
   private template: string = 'Custom profile';
-  private editing: boolean = false;
+  private gestureConfigs: GestureConfig[] = [];
+  private builtIn: boolean = false;
+  private dirty: boolean = false;
+  private closing: boolean = false;
 
   aboutToAppear(): void {
     const params = this.getUIContext().getRouter().getParams() as EditorParams;
     const source = params !== undefined ? profileService.find(params.id) : undefined;
-    if (params !== undefined && params.mode === 'edit' && source !== undefined && profileService.isCustom(source.id)) {
-      this.editing = true;
+    if (params !== undefined && params.mode === 'edit' && source !== undefined) {
       this.profileId = source.id;
+      this.builtIn = profileService.isBuiltIn(source.id);
+      this.existsOnDevice = true;
       this.load(source, source.name);
     } else if (params !== undefined && params.mode === 'copy' && source !== undefined) {
       this.profileId = profileService.newId();
       this.load(source, `${source.name} (copy)`);
     } else {
       this.profileId = profileService.newId();
-      this.name = '';
-      this.template = 'Custom profile';
     }
+    this.calibratedAt = profileService.calibratedAt(this.profileId);
+  }
+
+  onPageShow(): void {
+    // Back from the calibration screen.
+    this.calibratedAt = profileService.calibratedAt(this.profileId);
+  }
+
+  /** System back / back gesture: never lose edits silently. */
+  onBackPress(): boolean {
+    if (!this.dirty || this.closing) {
+      return false;
+    }
+    this.confirmDiscard();
+    return true;
   }
 
   private load(source: UserProfile, name: string): void {
@@ -62,43 +99,74 @@ struct ProfileEditor {
     this.side = p.layoutSide;
     this.voluntary = p.voluntaryFilter ?? VoluntaryFilters.NORMAL;
     this.bindings = p.bindings;
+    this.gestureConfigs = p.calibration.gestures;
+    const info: PatientInfo = p.patient ?? {};
+    this.condition = info.condition ?? '';
+    this.abilities = info.abilities ?? '';
+    this.communication = info.communication ?? '';
+    this.contactName = info.emergencyContactName ?? '';
+    this.contactPhone = info.emergencyContactPhone ?? '';
+  }
+
+  private touch(): void {
+    this.dirty = true;
+    this.saveError = '';
+  }
+
+  private patientInfo(): PatientInfo {
+    return {
+      condition: this.condition.trim(),
+      abilities: this.abilities.trim(),
+      communication: this.communication.trim(),
+      emergencyContactName: this.contactName.trim(),
+      emergencyContactPhone: this.contactPhone.trim()
+    };
   }
 
   private draft(): UserProfile {
     return {
       schemaVersion: SCHEMA_VERSION,
       id: this.profileId,
-      name: this.name,
+      name: this.name.trim(),
       template: this.template,
-      calibration: { schemaVersion: SCHEMA_VERSION, profileId: this.profileId, gestures: [] },
+      calibration: { schemaVersion: SCHEMA_VERSION, profileId: this.profileId, gestures: this.gestureConfigs },
       bindings: this.bindings,
       navigationMode: this.mode,
       scanIntervalMs: this.intervalMs,
       layoutSide: this.side,
-      voluntaryFilter: this.voluntary
+      voluntaryFilter: this.voluntary,
+      patient: this.patientInfo()
     };
   }
 
   private issues(): ProfileIssue[] {
-    return validateProfile(this.draft(), profileService.getCalibration(this.profileId).length > 0);
+    return validateProfile(this.draft(), this.calibratedAt > 0);
   }
 
   private setAction(gesture: string, action: string): void {
     this.bindings = this.bindings.map((b: ActionBinding): ActionBinding =>
       b.gesture === gesture ? { gesture: b.gesture, action: action, enabled: b.enabled } : b);
+    this.touch();
   }
 
   private setEnabled(gesture: string, enabled: boolean): void {
     this.bindings = this.bindings.map((b: ActionBinding): ActionBinding =>
       b.gesture === gesture ? { gesture: b.gesture, action: b.action, enabled: enabled } : b);
+    this.touch();
   }
 
   private remove(gesture: string): void {
     this.bindings = this.bindings.filter((b: ActionBinding) => b.gesture !== gesture);
+    this.touch();
   }
 
   private addGesture(gesture: string): void {
-    this.bindings = this.bindings.concat([{ gesture: gesture, action: Actions.SELECT, enabled: true }]);
+    // The first gesture selects; the next ones default to moving the focus.
+    const hasSelect = this.bindings.some((b: ActionBinding) => b.action === Actions.SELECT);
+    this.bindings = this.bindings.concat([{
+      gesture: gesture, action: hasSelect ? Actions.NEXT_ELEMENT : Actions.SELECT, enabled: true
+    }]);
+    this.touch();
   }
 
   private needsCalibration(gesture: string): boolean {
@@ -111,28 +179,81 @@ struct ProfileEditor {
       !this.bindings.some((b: ActionBinding) => b.gesture === g.id));
   }
 
+  /** Writes the profile. Returns false and shows why if it could not be saved. */
+  private persist(): boolean {
+    if (hasErrors(this.issues())) {
+      this.saveError = 'Fix the points marked in red before saving.';
+      return false;
+    }
+    if (!profileService.saveProfile(this.draft())) {
+      this.saveError = 'Could not save on this device. Check free storage and try again.';
+      return false;
+    }
+    this.dirty = false;
+    this.existsOnDevice = true;
+    return true;
+  }
+
   private save(): void {
-    profileService.saveCustom(this.draft());
+    if (this.persist()) {
+      this.close();
+    }
+  }
+
+  /** Calibration needs the profile on the device: save first, then open the calibration for this profile. */
+  private calibrate(): void {
+    if (this.dirty || !this.existsOnDevice) {
+      if (!this.persist()) {
+        return;
+      }
+    }
+    const params: CalibrationParams = { id: this.profileId };
+    this.getUIContext().getRouter().pushUrl({ url: 'pages/Calibration', params: params });
+  }
+
+  private close(): void {
+    this.closing = true;
     this.getUIContext().getRouter().back();
+  }
+
+  private confirmDiscard(): void {
+    this.getUIContext().showAlertDialog({
+      title: 'Discard changes?',
+      message: 'Your changes to this profile have not been saved.',
+      autoCancel: true,
+      primaryButton: { value: 'Keep editing', action: () => {} },
+      secondaryButton: { value: 'Discard', fontColor: Palette.RED, action: () => this.close() }
+    });
   }
 
   private deleteProfile(): void {
-    profileService.deleteCustom(this.profileId);
-    this.getUIContext().getRouter().back();
+    this.getUIContext().showAlertDialog({
+      title: `Delete ${this.name.trim().length > 0 ? this.name.trim() : 'this profile'}?`,
+      message: 'The profile and its calibration are removed from this device. This cannot be undone.',
+      autoCancel: true,
+      primaryButton: { value: 'Cancel', action: () => {} },
+      secondaryButton: {
+        value: 'Delete', fontColor: Palette.RED, action: () => {
+          profileService.deleteCustom(this.profileId);
+          this.close();
+        }
+      }
+    });
   }
 
-  @Builder
-  chip(label: string, selected: boolean, onTap: () => void) {
-    Text(label)
-      .fontSize(14)
-      .fontWeight(selected ? FontWeight.Bold : FontWeight.Medium)
-      .fontColor(selected ? '#FFFFFF' : Palette.TEXT)
-      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-      .margin({ right: 6, bottom: 6 })
-      .backgroundColor(selected ? Palette.BLUE : Palette.SURFACE)
-      .borderRadius(16)
-      .border({ width: 1, color: selected ? Palette.BLUE : Palette.BORDER })
-      .onClick(onTap)
+  private resetProfile(): void {
+    this.getUIContext().showAlertDialog({
+      title: 'Reset to the original template?',
+      message: 'Your changes to this profile are removed. Its calibration is kept.',
+      autoCancel: true,
+      primaryButton: { value: 'Cancel', action: () => {} },
+      secondaryButton: {
+        value: 'Reset', fontColor: Palette.RED, action: () => {
+          profileService.resetBuiltIn(this.profileId);
+          this.close();
+        }
+      }
+    });
   }
 
   @Builder
@@ -142,7 +263,16 @@ struct ProfileEditor {
       .fontWeight(FontWeight.Bold)
       .letterSpacing(1)
       .fontColor(Palette.MUTED)
-      .margin({ top: 10 })
+      .margin({ top: 12 })
+  }
+
+  @Builder
+  fieldLabel(text: string) {
+    Text(text)
+      .fontSize(13)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(Palette.TEXT)
+      .margin({ top: 4 })
   }
 
   @Builder
@@ -155,9 +285,9 @@ struct ProfileEditor {
             .fontWeight(FontWeight.Bold)
             .fontColor(Palette.TEXT)
           if (this.needsCalibration(b.gesture)) {
-            Text('Needs calibration')
+            Text(this.calibratedAt > 0 ? 'Calibrated' : 'Needs calibration')
               .fontSize(12)
-              .fontColor(Palette.MUTED)
+              .fontColor(this.calibratedAt > 0 ? Palette.GREEN : Palette.MUTED)
           }
         }
         .alignItems(HorizontalAlign.Start)
@@ -172,9 +302,12 @@ struct ProfileEditor {
           .onClick(() => this.remove(b.gesture))
       }
       .width('100%')
+      Text('Does')
+        .fontSize(12)
+        .fontColor(Palette.MUTED)
       Flex({ wrap: FlexWrap.Wrap }) {
         ForEach(ACTIONS, (a: string) => {
-          this.chip(actionLabel(a), b.action === a, () => this.setAction(b.gesture, a))
+          EditorChip({ label: actionLabel(a), selected: b.action === a, onTap: () => this.setAction(b.gesture, a) })
         }, (a: string) => `${b.gesture}-${a}`)
       }
       .width('100%')
@@ -187,48 +320,133 @@ struct ProfileEditor {
     .opacity(b.enabled ? 1 : 0.55)
   }
 
-  @Builder
-  button(label: string, color: string, enabled: boolean, onTap: () => void) {
-    Text(label)
-      .fontSize(17)
-      .fontWeight(FontWeight.Bold)
-      .fontColor('#FFFFFF')
-      .textAlign(TextAlign.Center)
-      .width('100%')
-      .height(54)
-      .backgroundColor(color)
-      .opacity(enabled ? 1 : 0.4)
-      .borderRadius(18)
-      .onClick(() => {
-        if (enabled) {
-          onTap();
-        }
-      })
-  }
-
   build() {
     Scroll() {
       Column({ space: 10 }) {
-        Text(this.editing ? 'Edit profile' : 'New profile')
+        Text(this.existsOnDevice || this.builtIn ? 'Edit profile' : 'New profile')
           .fontSize(28)
           .fontWeight(FontWeight.Bold)
           .fontColor(Palette.TEXT)
 
-        this.sectionTitle('NAME')
-        TextInput({ text: this.name, placeholder: 'Person or profile name' })
-          .attributeModifier(new AppInputStyle(Palette.SURFACE))
-          .maxLength(30)
-          .onChange((v: string) => {
+        // ---- Who the person is ----
+        this.sectionTitle('ABOUT THE PERSON')
+        FormField({
+          label: 'Name', placeholder: 'Name of the person', value: this.name, maxLength: 30,
+          onValue: (v: string) => {
             this.name = v;
+            this.touch();
+          }
+        })
+        FormField({
+          label: 'Condition or diagnosis (optional)', placeholder: 'ALS, stroke, spinal cord injury…',
+          value: this.condition, maxLength: 60,
+          onValue: (v: string) => {
+            this.condition = v;
+            this.touch();
+          }
+        })
+        FormField({
+          label: 'Movements and limitations (optional)',
+          placeholder: 'What the person can do reliably, fatigue, best time of day…',
+          value: this.abilities, multiline: true, areaHeight: 90, maxLength: 400,
+          onValue: (v: string) => {
+            this.abilities = v;
+            this.touch();
+          }
+        })
+        FormField({
+          label: 'How they communicate without the app (optional)', placeholder: 'e.g. two blinks mean "no"',
+          value: this.communication, multiline: true, areaHeight: 70, maxLength: 300,
+          onValue: (v: string) => {
+            this.communication = v;
+            this.touch();
+          }
+        })
+        Row({ space: 8 }) {
+          Column() {
+            FormField({
+              label: 'Emergency contact', placeholder: 'Name', value: this.contactName, maxLength: 40,
+              onValue: (v: string) => {
+                this.contactName = v;
+                this.touch();
+              }
+            })
+          }
+          .layoutWeight(1)
+          Column() {
+            FormField({
+              label: 'Phone', placeholder: '+34 …', value: this.contactPhone, maxLength: 20,
+              inputType: InputType.PhoneNumber,
+              onValue: (v: string) => {
+                this.contactPhone = v;
+                this.touch();
+              }
+            })
+          }
+          .layoutWeight(1)
+        }
+        .width('100%')
+        Text('Stored only on this device. Never sent to the caregiver link or anywhere else.')
+          .fontSize(12)
+          .fontColor(Palette.MUTED)
+
+        // ---- Facial reference = calibration ----
+        this.sectionTitle('FACE REFERENCE')
+        Column({ space: 8 }) {
+          Text(this.calibratedAt > 0 ? `Calibrated on ${formatDate(this.calibratedAt)}` : 'Not calibrated yet')
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.calibratedAt > 0 ? Palette.GREEN : Palette.TEXT)
+          Text('Calibration measures this person\'s resting face and how far they can move, so the app ' +
+            'recognises their own gestures. Only numbers are stored, never photos.')
+            .fontSize(13)
+            .fontColor(Palette.MUTED)
+          OutlineButton({
+            label: this.calibratedAt > 0 ? 'Calibrate again' : 'Calibrate this person', tint: Palette.BLUE,
+            onTap: () => this.calibrate()
           })
+        }
+        .alignItems(HorizontalAlign.Start)
+        .width('100%')
+        .padding(14)
+        .backgroundColor(Palette.SURFACE)
+        .borderRadius(16)
+
+        // ---- How the app is controlled ----
+        this.sectionTitle('GESTURES AND ACTIONS')
+        ForEach(this.bindings, (b: ActionBinding) => {
+          this.bindingRow(b)
+        }, (b: ActionBinding) => `${b.gesture}-${b.action}-${b.enabled}`)
+        if (this.bindings.length === 0) {
+          Text('Add the movements this person can do reliably. The first one is used to select.')
+            .fontSize(13)
+            .fontColor(Palette.MUTED)
+        }
+        if (this.unusedGestures().length > 0) {
+          Text('Add a gesture')
+            .fontSize(13)
+            .fontColor(Palette.MUTED)
+          Flex({ wrap: FlexWrap.Wrap }) {
+            ForEach(this.unusedGestures(), (g: GestureDef) => {
+              EditorChip({ label: `+ ${g.label}`, selected: false, onTap: () => this.addGesture(g.id) })
+            }, (g: GestureDef) => g.id)
+          }
+          .width('100%')
+        }
 
         this.sectionTitle('NAVIGATION')
         Flex({ wrap: FlexWrap.Wrap }) {
-          this.chip('Auto scanning (one gesture)', this.mode === NavigationModes.SCANNING, () => {
-            this.mode = NavigationModes.SCANNING;
+          EditorChip({
+            label: 'Auto scanning (one gesture)', selected: this.mode === NavigationModes.SCANNING, onTap: () => {
+              this.mode = NavigationModes.SCANNING;
+              this.touch();
+            }
           })
-          this.chip('Direct (previous / next / select)', this.mode === NavigationModes.DIRECT, () => {
-            this.mode = NavigationModes.DIRECT;
+          EditorChip({
+            label: 'Direct (previous / next / select)', selected: this.mode === NavigationModes.DIRECT, onTap: () => {
+              this.mode = NavigationModes.DIRECT;
+              this.touch();
+            }
           })
         }
         .width('100%')
@@ -238,8 +456,11 @@ struct ProfileEditor {
             .fontColor(Palette.MUTED)
           Flex({ wrap: FlexWrap.Wrap }) {
             ForEach(SCAN_INTERVALS_MS, (ms: number) => {
-              this.chip(`${ms / 1000} s`, this.intervalMs === ms, () => {
-                this.intervalMs = ms;
+              EditorChip({
+                label: `${ms / 1000} s`, selected: this.intervalMs === ms, onTap: () => {
+                  this.intervalMs = ms;
+                  this.touch();
+                }
               })
             }, (ms: number) => `${ms}`)
           }
@@ -249,8 +470,12 @@ struct ProfileEditor {
         this.sectionTitle('GRID POSITION')
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(SIDES, (s: LayoutSide) => {
-            this.chip(s === 'center' ? 'Centre' : (s === 'left' ? 'Shift left' : 'Shift right'), this.side === s, () => {
-              this.side = s;
+            EditorChip({
+              label: s === 'center' ? 'Centre' : (s === 'left' ? 'Shift left' : 'Shift right'), selected: this.side === s,
+              onTap: () => {
+                this.side = s;
+                this.touch();
+              }
             })
           }, (s: LayoutSide) => s)
         }
@@ -258,14 +483,23 @@ struct ProfileEditor {
 
         this.sectionTitle('IGNORE NATURAL MOVEMENTS')
         Flex({ wrap: FlexWrap.Wrap }) {
-          this.chip('Off', this.voluntary === VoluntaryFilters.OFF, () => {
-            this.voluntary = VoluntaryFilters.OFF;
+          EditorChip({
+            label: 'Off', selected: this.voluntary === VoluntaryFilters.OFF, onTap: () => {
+              this.voluntary = VoluntaryFilters.OFF;
+              this.touch();
+            }
           })
-          this.chip('Normal', this.voluntary === VoluntaryFilters.NORMAL, () => {
-            this.voluntary = VoluntaryFilters.NORMAL;
+          EditorChip({
+            label: 'Normal', selected: this.voluntary === VoluntaryFilters.NORMAL, onTap: () => {
+              this.voluntary = VoluntaryFilters.NORMAL;
+              this.touch();
+            }
           })
-          this.chip('Strict', this.voluntary === VoluntaryFilters.STRICT, () => {
-            this.voluntary = VoluntaryFilters.STRICT;
+          EditorChip({
+            label: 'Strict', selected: this.voluntary === VoluntaryFilters.STRICT, onTap: () => {
+              this.voluntary = VoluntaryFilters.STRICT;
+              this.touch();
+            }
           })
         }
         .width('100%')
@@ -275,34 +509,32 @@ struct ProfileEditor {
           .fontColor(Palette.MUTED)
           .width('100%')
 
-        this.sectionTitle('GESTURES AND ACTIONS')
-        ForEach(this.bindings, (b: ActionBinding) => {
-          this.bindingRow(b)
-        }, (b: ActionBinding) => `${b.gesture}-${b.action}-${b.enabled}`)
-        if (this.unusedGestures().length > 0) {
-          Text('Add a gesture')
-            .fontSize(13)
-            .fontColor(Palette.MUTED)
-          Flex({ wrap: FlexWrap.Wrap }) {
-            ForEach(this.unusedGestures(), (g: GestureDef) => {
-              this.chip(`+ ${g.label}`, false, () => this.addGesture(g.id))
-            }, (g: GestureDef) => g.id)
-          }
-          .width('100%')
-        }
-
         ForEach(this.issues(), (i: ProfileIssue) => {
           Text(i.text)
             .fontSize(13)
             .fontColor(i.level === 'error' ? Palette.RED : (i.level === 'warning' ? '#9A6B00' : Palette.MUTED))
             .width('100%')
         }, (i: ProfileIssue) => `${i.level}-${i.text}`)
+        if (this.saveError.length > 0) {
+          Text(this.saveError)
+            .fontSize(14)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Palette.RED)
+            .width('100%')
+        }
 
         Blank().height(6)
-        this.button('Save profile', Palette.GREEN, !hasErrors(this.issues()), () => this.save())
-        this.button('Cancel', Palette.INK, true, () => this.getUIContext().getRouter().back())
-        if (this.editing) {
-          this.button('Delete this profile', Palette.RED, true, () => this.deleteProfile())
+        EditorButton({
+          label: 'Save profile', tint: Palette.GREEN, canTap: !hasErrors(this.issues()), onTap: () => this.save()
+        })
+        OutlineButton({
+          label: 'Cancel', tint: Palette.TEXT, onTap: () => this.dirty ? this.confirmDiscard() : this.close()
+        })
+        if (profileService.isCustom(this.profileId)) {
+          OutlineButton({ label: 'Delete this profile', tint: Palette.RED, onTap: () => this.deleteProfile() })
+        }
+        if (profileService.isModifiedBuiltIn(this.profileId)) {
+          OutlineButton({ label: 'Reset to original template', tint: Palette.RED, onTap: () => this.resetProfile() })
         }
         Text('Changes apply the next time the patient screen opens. Gestures that need calibration stay off ' +
           'until the profile is calibrated.')
@@ -316,5 +548,79 @@ struct ProfileEditor {
     .width('100%')
     .height('100%')
     .backgroundColor(Palette.BG)
+  }
+}
+
+// ---- Small UI pieces as @Component + @Prop: unlike a @Builder with value parameters, they re-render when
+// ---- the editor state changes (selected chip, enabled Save button).
+
+@Component
+struct EditorChip {
+  @Prop label: string = '';
+  @Prop selected: boolean = false;
+  onTap: () => void = () => {
+  };
+
+  build() {
+    Text(this.label)
+      .fontSize(14)
+      .fontWeight(this.selected ? FontWeight.Bold : FontWeight.Medium)
+      .fontColor(this.selected ? '#FFFFFF' : Palette.TEXT)
+      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+      .margin({ right: 6, bottom: 6 })
+      .backgroundColor(this.selected ? Palette.BLUE : Palette.SURFACE)
+      .borderRadius(16)
+      .border({ width: 1, color: this.selected ? Palette.BLUE : Palette.BORDER })
+      .accessibilityText(this.selected ? `${this.label}, selected` : this.label)
+      .onClick(() => this.onTap())
+  }
+}
+
+@Component
+struct EditorButton {
+  @Prop label: string = '';
+  @Prop tint: string = '';
+  @Prop canTap: boolean = true;
+  onTap: () => void = () => {
+  };
+
+  build() {
+    Text(this.label)
+      .fontSize(17)
+      .fontWeight(FontWeight.Bold)
+      .fontColor('#FFFFFF')
+      .textAlign(TextAlign.Center)
+      .width('100%')
+      .height(54)
+      .backgroundColor(this.tint)
+      .opacity(this.canTap ? 1 : 0.4)
+      .borderRadius(18)
+      .onClick(() => {
+        if (this.canTap) {
+          this.onTap();
+        }
+      })
+  }
+}
+
+@Component
+struct OutlineButton {
+  @Prop label: string = '';
+  @Prop tint: string = '';
+  onTap: () => void = () => {
+  };
+
+  build() {
+    Text(this.label)
+      .fontSize(16)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(this.tint)
+      .textAlign(TextAlign.Center)
+      .width('100%')
+      .height(50)
+      .backgroundColor(Palette.SURFACE)
+      .borderRadius(18)
+      .border({ width: 1, color: Palette.BORDER })
+      .onClick(() => this.onTap())
   }
 }

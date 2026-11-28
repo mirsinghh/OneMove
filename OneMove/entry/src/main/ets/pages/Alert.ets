@@ -8,6 +8,7 @@ import { Palette, toneColor, toneInk } from '../components/Labels';
 import { iconFor } from '../components/Icons';
 import { MockPanel } from '../components/MockPanel';
 import { careLinkServer } from '../services/CareLinkServer';
+import { alertLog } from '../services/AlertLog';
 import { AlertStatus } from '../services/CareLinkProtocol';
 
 const CANCEL_WINDOW_S: number = 5;
@@ -32,6 +33,7 @@ struct Alert {
   @State caregiverComing: boolean = false;
   @State caregiversLinked: number = careLinkServer.connectedCaregivers();
   private alertId: string = '';
+  private closed: boolean = false;
   private unsubscribeAck: (() => void) | undefined = undefined;
 
   aboutToAppear(): void {
@@ -41,8 +43,10 @@ struct Alert {
     }
     // Real-time copy to any paired caregiver device on the local network.
     this.alertId = careLinkServer.sendAlert(this.msg);
+    alertLog.add(this.alertId, this.msg, profileService.active().name); // history for the on-device panel
     this.unsubscribeAck = careLinkServer.onAck((alertId: string, status: string) => {
       if (alertId === this.alertId && status === AlertStatus.COMING) {
+        alertLog.update(this.alertId, AlertStatus.COMING);
         this.caregiverComing = true;
         this.cancelLeft = 0; // a caregiver has reacted: no more silent cancel
       }
@@ -108,9 +112,23 @@ struct Alert {
   }
 
   private close(status: string): void {
+    this.closed = true;
     careLinkServer.updateAlert(this.alertId, status);
+    alertLog.update(this.alertId, status);
     this.cleanup();
     this.getUIContext().getRouter().back();
+  }
+
+  /**
+   * System back / back gesture. An alert must never disappear silently (the caregiver would not know):
+   * back counts as "Attended", like the button, so CareLink and the history stay in sync.
+   */
+  onBackPress(): boolean {
+    if (this.closed) {
+      return false;
+    }
+    this.close(AlertStatus.ATTENDED);
+    return true;
   }
 
   build() {
