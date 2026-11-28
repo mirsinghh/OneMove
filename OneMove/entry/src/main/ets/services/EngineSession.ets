@@ -3,6 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CameraPlan, CameraService, requestCameraPermission } from './CameraService';
 import { nativeEngine } from './NativeEngineService';
 import { profileService } from './ProfileService';
+import { UserProfile } from '../models/Models';
 
 /**
  * Owns the front camera and the native engine together, in the right order:
@@ -27,11 +28,11 @@ export class EngineSession {
   }
 
   /**
-   * Starts the engine (configured for the active profile) and the camera.
+   * Starts the engine (configured for `profile`, the active profile by default) and the camera.
    * Returns true when the real engine drives the gestures, false when the Mock Engine stays in use.
    */
-  async start(previewSurfaceId: string, context: common.UIAbilityContext, useSavedCalibration: boolean = true):
-    Promise<boolean> {
+  async start(previewSurfaceId: string, context: common.UIAbilityContext, useSavedCalibration: boolean = true,
+    profile?: UserProfile): Promise<boolean> {
     if (this.stopping !== undefined) {
       await this.stopping;
     }
@@ -40,7 +41,7 @@ export class EngineSession {
     }
     const engineOn = nativeEngine.start(context);
     if (engineOn) {
-      nativeEngine.applyProfile(profileService.active(), useSavedCalibration);
+      nativeEngine.applyProfile(profile ?? profileService.active(), useSavedCalibration);
     }
     try {
       await this.camera.start(previewSurfaceId);

@@ -88,6 +88,15 @@ struct Index {
     }
   }
 
+  /** Back while confirming a message = "No, go back" (instead of leaving the app). */
+  onBackPress(): boolean {
+    if (this.confirming !== undefined) {
+      this.cancelConfirm();
+      return true;
+    }
+    return false;
+  }
+
   private isScanning(): boolean {
     return this.profile.navigationMode === NavigationModes.SCANNING;
   }
@@ -250,10 +259,15 @@ struct Index {
   @Builder
   statusBar() {
     Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
-      this.statusChip(this.tracking ? 'Face detected' : 'Face lost · paused',
-        this.tracking ? Palette.GREEN : Palette.RED)
+      if (!this.engineOn && !this.showMock) {
+        // No camera (no permission, emulator) and simulation off: say so instead of a fake "face detected".
+        this.statusChip('Camera off', Palette.MUTED)
+      } else {
+        this.statusChip(this.tracking ? 'Face detected' : 'Face lost · paused',
+          this.tracking ? Palette.GREEN : Palette.RED)
+      }
       this.statusChip(modeLabel(this.profile.navigationMode), Palette.MUTED)
-      if (!this.engineOn || gestureBus.isSimulated()) {
+      if (this.showMock) {
         Text('SIMULATED')
           .fontSize(11)
           .fontWeight(FontWeight.Bold)
@@ -451,7 +465,8 @@ struct Index {
       }
       .width('100%')
 
-      if (!this.engineOn || this.showMock) {
+      // Simulation buttons only when enabled in caregiver settings (off by default), never on their own.
+      if (this.showMock) {
         MockPanel({ gestures: enabledGesturesOf(this.profile) })
       }
     }

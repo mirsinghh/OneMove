@@ -13,6 +13,10 @@ const CAPTURES_NEEDED = 3;
 
 type Phase = 'starting' | 'unavailable' | 'running' | 'done';
 
+interface CalibrationTarget {
+  id: string;
+}
+
 interface ResultRow {
   gesture: string;
   enabled: boolean;
@@ -43,7 +47,10 @@ struct Calibration {
   private unsubscribe: (() => void) | undefined = undefined;
 
   async aboutToAppear(): Promise<void> {
-    this.profile = profileService.active();
+    // Opened from a profile editor ({ id }) or, by default, for the active profile.
+    const params = this.getUIContext().getRouter().getParams() as CalibrationTarget;
+    const target = params !== undefined && params !== null ? profileService.find(params.id) : undefined;
+    this.profile = target ?? profileService.active();
     const wanted = this.profile.calibration.gestures.map((g: GestureConfig) => g.gesture);
     this.steps = [REST].concat(wanted.filter((g: string) => ENGINE_GESTURES.includes(g)));
     this.unsupported = wanted.filter((g: string) => !ENGINE_GESTURES.includes(g));
@@ -79,7 +86,7 @@ struct Calibration {
   /** Starts the camera and the engine with the saved calibration ignored (we are measuring again). */
   private async startSession(): Promise<void> {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    const engineOn = await this.session.start(this.previewSurfaceId, context, false);
+    const engineOn = await this.session.start(this.previewSurfaceId, context, false, this.profile);
     if (!engineOn) {
       this.phase = 'unavailable';
       return;
@@ -140,7 +147,10 @@ struct Calibration {
       this.message = 'Calibration failed. Try again.';
       return;
     }
-    profileService.setCalibration(this.profile.id, json);
+    if (!profileService.setCalibration(this.profile.id, json)) {
+      this.message = 'Calibration finished but could not be saved on this device. Try again.';
+      return;
+    }
     const cal = JSON.parse(json) as CalibrationProfile;
     this.results = this.steps.filter((s: string) => s !== REST).map((s: string): ResultRow => {
       const g = cal.gestures.find((c: GestureConfig) => c.gesture === s);

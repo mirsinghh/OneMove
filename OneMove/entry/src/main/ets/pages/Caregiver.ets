@@ -5,6 +5,7 @@ import { iconFor } from '../components/Icons';
 import { careLinkServer } from '../services/CareLinkServer';
 import { CARELINK_PORT } from '../services/CareLinkProtocol';
 import { localIPv4 } from '../services/NetInfo';
+import { alertLog, LoggedAlert } from '../services/AlertLog';
 
 /** Caregiver mode (touch): choose the active profile and app settings. */
 @Entry
@@ -14,6 +15,9 @@ struct Caregiver {
   @State showMock: boolean = profileService.isMockPanelVisible();
   @State profiles: UserProfile[] = profileService.profiles();
   @State calibrated: boolean = profileService.getCalibration(profileService.active().id).length > 0;
+  @State activeAlertText: string = '';
+  @State lastAlertText: string = '';
+  @State alertsToday: number = 0;
   @State localAddress: string = '';
   @State linkedCaregivers: number = careLinkServer.connectedCaregivers();
   private unsubscribeClients: (() => void) | undefined = undefined;
@@ -26,7 +30,17 @@ struct Caregiver {
     });
   }
 
+  private refreshActivity(): void {
+    const all = alertLog.all();
+    const active = alertLog.active();
+    this.activeAlertText = active !== undefined ? active.text : '';
+    this.lastAlertText = all.length > 0 ? all[0].text : '';
+    const today = new Date().toDateString();
+    this.alertsToday = all.filter((a: LoggedAlert) => new Date(a.ts).toDateString() === today).length;
+  }
+
   onPageShow(): void {
+    this.refreshActivity();
     this.profiles = profileService.profiles();
     if (profileService.find(this.activeId) === undefined) {
       this.activeId = profileService.active().id;
@@ -76,9 +90,18 @@ struct Caregiver {
         }
       }
       .width('100%')
+      if (p.patient !== undefined && (p.patient.condition ?? '').length > 0) {
+        Text(p.patient.condition)
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Palette.TEXT)
+      }
       Text(p.template)
         .fontSize(14)
         .fontColor(Palette.MUTED)
+      Text(profileService.calibratedAt(p.id) > 0 ? 'Face reference: calibrated' : 'Face reference: not calibrated')
+        .fontSize(13)
+        .fontColor(profileService.calibratedAt(p.id) > 0 ? Palette.GREEN : Palette.MUTED)
       Text(`${modeLabel(p.navigationMode)} · interval ${p.scanIntervalMs / 1000} s`)
         .fontSize(13)
         .fontColor(Palette.MUTED)
@@ -102,17 +125,15 @@ struct Caregiver {
       .backgroundColor(Palette.BG)
       .borderRadius(12)
       Row({ space: 16 }) {
-        if (profileService.isCustom(p.id)) {
-          Text('Edit')
-            .fontSize(15)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(Palette.BLUE)
-            .padding(6)
-            .onClick(() => this.getUIContext().getRouter().pushUrl({
-              url: 'pages/ProfileEditor', params: { mode: 'edit', id: p.id }
-            }))
-        }
-        Text(profileService.isCustom(p.id) ? 'Duplicate' : 'Customize a copy')
+        Text('Edit')
+          .fontSize(15)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.BLUE)
+          .padding(6)
+          .onClick(() => this.getUIContext().getRouter().pushUrl({
+            url: 'pages/ProfileEditor', params: { mode: 'edit', id: p.id }
+          }))
+        Text('Duplicate')
           .fontSize(15)
           .fontWeight(FontWeight.Bold)
           .fontColor(Palette.BLUE)
@@ -172,10 +193,36 @@ struct Caregiver {
           .fontWeight(FontWeight.Bold)
           .fontColor(Palette.TEXT)
 
+        this.sectionTitle('ACTIVITY')
+        Row({ space: 12 }) {
+          Column({ space: 2 }) {
+            Text(this.activeAlertText.length > 0 ? `Needs attention: ${this.activeAlertText}` :
+              (this.lastAlertText.length > 0 ? `Last alert: ${this.lastAlertText}` : 'No alerts yet'))
+              .fontSize(16)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.activeAlertText.length > 0 ? Palette.RED : Palette.TEXT)
+            Text(`${this.alertsToday} today · history, status and response times`)
+              .fontSize(13)
+              .fontColor(Palette.MUTED)
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+          Text('Open')
+            .fontSize(15)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Palette.BLUE)
+            .padding(6)
+        }
+        .width('100%')
+        .padding(16)
+        .backgroundColor(Palette.SURFACE)
+        .borderRadius(20)
+        .onClick(() => this.getUIContext().getRouter().pushUrl({ url: 'pages/ActivityDashboard' }))
+
         this.sectionTitle('PROFILES · TAP ONE TO ACTIVATE')
         ForEach(this.profiles, (p: UserProfile) => {
           this.profileCard(p)
-        }, (p: UserProfile) => `${p.id}-${p.name}-${p.bindings.length}`)
+        }, (p: UserProfile) => `${p.id}-${p.updatedAt ?? 0}-${profileService.calibratedAt(p.id)}`)
         this.secondaryButton('New profile',
           () => this.getUIContext().getRouter().pushUrl({ url: 'pages/ProfileEditor', params: { mode: 'new', id: '' } }))
 
@@ -186,7 +233,7 @@ struct Caregiver {
               .fontSize(16)
               .fontWeight(FontWeight.Medium)
               .fontColor(Palette.TEXT)
-            Text('Mock Engine buttons, shown alongside the camera. Always on when there is no camera')
+            Text('Shows buttons on the patient screen that imitate gestures, for demos and testing. Off by default')
               .fontSize(13)
               .fontColor(Palette.MUTED)
           }
@@ -262,10 +309,6 @@ struct Caregiver {
         this.sectionTitle('DIAGNOSTICS')
         this.secondaryButton('Camera diagnostics',
           () => this.getUIContext().getRouter().pushUrl({ url: 'pages/CameraTest' }))
-        this.secondaryButton('Vision self-test (group 1)',
-          () => this.getUIContext().getRouter().pushUrl({ url: 'pages/VisionSelfTest' }))
-        this.secondaryButton('Live face test (group 1)',
-          () => this.getUIContext().getRouter().pushUrl({ url: 'pages/VideoTest' }))
 
         Blank().height(8)
         this.actionButton('Back to user mode', Palette.BLUE, () => this.getUIContext().getRouter().back())

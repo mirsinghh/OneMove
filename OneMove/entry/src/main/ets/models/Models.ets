@@ -100,6 +100,27 @@ export interface UserProfile {
   layoutSide: LayoutSide;
   /** VoluntaryFilters.*; absent = 'normal'. */
   voluntaryFilter?: string;
+  /** Who this profile is for. Optional, entered by the caregiver, stored only on this device. */
+  patient?: PatientInfo;
+  /** Last time the profile was saved (ms). Absent on built-in templates that were never edited. */
+  updatedAt?: number;
+}
+
+/**
+ * Personal details the caregiver may add so whoever looks after the person has the context at hand.
+ * All fields are optional free text. Stored only on the device (never sent, not even over CareLink).
+ * The "facial reference" of the person is their calibration (numeric thresholds), never a photo.
+ */
+export interface PatientInfo {
+  /** Diagnosis or main condition, e.g. "ALS", "Stroke · left-side weakness". */
+  condition?: string;
+  /** Movements the person can and cannot do reliably, fatigue, best time of day… */
+  abilities?: string;
+  /** How the person communicates outside the app (e.g. "two blinks = no"). */
+  communication?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  notes?: string;
 }
 
 /** Visual family of a message: drives its colour (urgent = red, need = blue, comfort = yellow, ok = green). */
