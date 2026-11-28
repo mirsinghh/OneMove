@@ -5,7 +5,7 @@ import { AlertItem, careLinkClient, LinkState, PatientStatus } from '../services
 import { AlertStatus, CARELINK_PORT, STALE_AFTER_MS } from '../services/CareLinkProtocol';
 import { careLinkServer } from '../services/CareLinkServer';
 import { profileService } from '../services/ProfileService';
-import { Palette, toneColor, toneInk } from '../components/Labels';
+import { Palette, toneAccent, toneLabel, toneTint } from '../components/Labels';
 import { iconFor } from '../components/Icons';
 import { FormField } from '../components/FieldStyle';
 import { batteryMonitor, LOW_BATTERY, postNotification } from '../services/BatteryMonitor';
@@ -15,10 +15,13 @@ import { pushRelay } from '../services/PushRelay';
 class Overall {
   title: string = '';
   detail: string = '';
-  color: string = '';
-  ink: string = '#FFFFFF';
+  accent: string = '';
+  tint: string = '';
   icon: string = 'check_circle';
 }
+
+const AMBER: string = '#B45309';
+const AMBER_LIGHT: string = '#FFFBEB';
 
 function hhmm(ts: number): string {
   const d = new Date(ts);
@@ -161,36 +164,39 @@ struct CaregiverMonitor {
       o.detail = this.linkState === 'connecting' ? 'Connecting…' : (this.lowBatteryWhenLost() ?
         `Last battery level was ${this.status.battery}%: the phone may have run out. Retrying…` :
         `Can't reach ${this.personName()}'s device. Retrying…`);
-      o.color = '#5B5B60';
+      o.accent = Palette.MUTED;
+      o.tint = Palette.SURFACE_ALT;
       o.icon = 'close';
       return o;
     }
     if (this.activeAlert() !== undefined) {
       o.title = 'Needs attention';
       o.detail = `${this.personName()} sent an alert`;
-      o.color = Palette.RED;
+      o.accent = Palette.RED;
+      o.tint = Palette.RED_LIGHT;
       o.icon = 'bell';
       return o;
     }
     if (this.batteryLow()) {
       o.title = 'Phone battery low';
       o.detail = `${this.personName()}'s phone is at ${this.status.battery}%. Plug in the charger`;
-      o.color = Palette.YELLOW;
-      o.ink = Palette.INK;
+      o.accent = AMBER;
+      o.tint = AMBER_LIGHT;
       o.icon = 'bolt';
       return o;
     }
     if (!this.status.tracking) {
       o.title = `Check on ${this.personName()}`;
       o.detail = 'Face not detected by the camera';
-      o.color = Palette.YELLOW;
-      o.ink = Palette.INK;
-      o.icon = 'close';
+      o.accent = AMBER;
+      o.tint = AMBER_LIGHT;
+      o.icon = 'person';
       return o;
     }
     o.title = 'All good';
     o.detail = `${this.personName()} is connected and visible to the camera`;
-    o.color = Palette.GREEN;
+    o.accent = Palette.GREEN;
+    o.tint = Palette.GREEN_LIGHT;
     o.icon = 'check_circle';
     return o;
   }
@@ -218,129 +224,186 @@ struct CaregiverMonitor {
   }
 
   @Builder
+  chip(text: string, color: string, bordered: boolean) {
+    Text(text)
+      .fontSize(11)
+      .fontWeight(FontWeight.Medium)
+      .letterSpacing(bordered ? 1 : 0)
+      .fontColor(color)
+      .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+      .margin({ right: 6, top: 6 })
+      .backgroundColor(bordered ? Color.Transparent : Palette.SURFACE_ALT)
+      .borderRadius(6)
+      .border({ width: bordered ? 1 : 0, color: color })
+  }
+
+  @Builder
   overallCard() {
     Column({ space: 10 }) {
-      Row({ space: 12 }) {
-        Image(iconFor(this.overall().icon))
-          .width(40)
-          .height(40)
-          .fillColor(this.overall().ink)
+      Row({ space: 14 }) {
+        Column() {
+          Image(iconFor(this.overall().icon))
+            .width(24)
+            .height(24)
+            .fillColor(this.overall().accent)
+        }
+        .width(48)
+        .height(48)
+        .borderRadius(24)
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(this.overall().tint)
+
         Column({ space: 2 }) {
           Text(this.overall().title)
-            .fontSize(26)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(this.overall().ink)
+            .fontSize(20)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.TEXT)
           Text(this.overall().detail)
-            .fontSize(14)
-            .fontColor(this.overall().ink)
-            .opacity(0.9)
+            .fontSize(13)
+            .fontColor(Palette.MUTED)
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
       }
+      .width('100%')
+
       if (this.connected()) {
-        Row({ space: 8 }) {
-          Text(`Last activity ${ago(this.now, this.status.lastActivityTs)}${this.status.battery >= 0 ?
-            ` · battery ${this.status.battery}%${this.status.plugged ? ' (charging)' : ''}` : ''}`)
-            .fontSize(13)
-            .fontColor(this.overall().ink)
-            .opacity(0.9)
+        // Wraps instead of overflowing on narrow screens.
+        Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+          this.chip(`Last activity ${ago(this.now, this.status.lastActivityTs)}`, Palette.MUTED, false)
+          if (this.status.battery >= 0) {
+            this.chip(`Battery ${this.status.battery}%${this.status.plugged ? ' · charging' : ''}`,
+              this.batteryLow() ? Palette.RED : Palette.MUTED, false)
+          }
           if (this.status.simulated) {
-            Text('SIMULATED INPUT')
-              .fontSize(10)
-              .fontWeight(FontWeight.Bold)
-              .letterSpacing(1)
-              .fontColor(this.overall().ink)
-              .border({ width: 1, color: this.overall().ink, radius: 10 })
-              .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+            this.chip('SIMULATED', Palette.MOCK, true)
           }
         }
+        .width('100%')
       }
     }
     .alignItems(HorizontalAlign.Start)
     .width('100%')
-    .padding(18)
-    .backgroundColor(this.overall().color)
-    .borderRadius(24)
+    .padding(16)
+    .backgroundColor(Palette.SURFACE)
+    .borderRadius(16)
+    .border({ width: 1, color: this.activeAlert() !== undefined ? Palette.RED : Palette.BORDER })
   }
 
   @Builder
   activeAlertCard(a: AlertItem) {
-    Column({ space: 12 }) {
+    Column({ space: 14 }) {
+      Row({ space: 8 }) {
+        Circle({ width: 7, height: 7 })
+          .fill(toneAccent(a.tone))
+        Text(a.urgent ? 'URGENT ALERT' : toneLabel(a.tone).toUpperCase())
+          .fontSize(11)
+          .fontWeight(FontWeight.Bold)
+          .letterSpacing(1.2)
+          .fontColor(toneAccent(a.tone))
+        Text(`· ${hhmm(a.ts)} · ${ago(this.now, a.ts)}`)
+          .fontSize(12)
+          .fontColor(Palette.MUTED)
+      }
+      .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+      .backgroundColor(toneTint(a.tone))
+      .borderRadius(14)
+
       Row({ space: 14 }) {
-        Image(iconFor(a.icon))
-          .width(48)
-          .height(48)
-          .fillColor(toneInk(a.tone))
+        Column() {
+          Image(iconFor(a.icon))
+            .width(28)
+            .height(28)
+            .fillColor(a.tone === 'comfort' ? Palette.TEXT : toneAccent(a.tone))
+        }
+        .width(56)
+        .height(56)
+        .borderRadius(28)
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(toneTint(a.tone))
+        .border({ width: 1, color: Palette.BORDER })
+
         Column({ space: 2 }) {
           Text(a.text)
-            .fontSize(24)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(toneInk(a.tone))
-          Text(`${a.profile} · ${hhmm(a.ts)} · ${ago(this.now, a.ts)}`)
+            .fontSize(22)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.TEXT)
+          Text(a.profile)
             .fontSize(13)
-            .fontColor(toneInk(a.tone))
-            .opacity(0.85)
+            .fontColor(Palette.MUTED)
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
       }
+      .width('100%')
+
       if (a.status === AlertStatus.COMING) {
-        Text('You told them you are on the way')
-          .fontSize(16)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(Palette.TEXT)
-          .textAlign(TextAlign.Center)
-          .width('100%')
-          .height(56)
-          .backgroundColor('#FFFFFF')
-          .borderRadius(18)
+        Row({ space: 8 }) {
+          Image(iconFor('check'))
+            .width(18)
+            .height(18)
+            .fillColor(Palette.GREEN)
+          Text('You told them you are on the way')
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.GREEN)
+        }
+        .justifyContent(FlexAlign.Center)
+        .width('100%')
+        .height(52)
+        .backgroundColor(Palette.GREEN_LIGHT)
+        .borderRadius(12)
       } else {
         Row({ space: 10 }) {
           Image(iconFor('check'))
-            .width(24)
-            .height(24)
+            .width(20)
+            .height(20)
             .fillColor('#FFFFFF')
           Text("I'm on my way")
-            .fontSize(20)
-            .fontWeight(FontWeight.Bold)
+            .fontSize(17)
+            .fontWeight(FontWeight.Medium)
             .fontColor('#FFFFFF')
         }
         .justifyContent(FlexAlign.Center)
         .width('100%')
-        .height(60)
+        .height(56)
         .backgroundColor(Palette.INK)
-        .borderRadius(18)
+        .borderRadius(12)
         .onClick(() => careLinkClient.sendAck(a.alertId, AlertStatus.COMING))
       }
     }
+    .alignItems(HorizontalAlign.Start)
     .width('100%')
-    .padding(18)
-    .backgroundColor(toneColor(a.tone))
-    .borderRadius(24)
+    .padding(16)
+    .backgroundColor(Palette.SURFACE)
+    .borderRadius(16)
+    .border({ width: 2, color: toneAccent(a.tone) })
   }
 
   @Builder
   historyRow(a: AlertItem) {
     Row({ space: 12 }) {
-      Stack() {
+      Column() {
         Image(iconFor(a.icon))
-          .width(20)
-          .height(20)
-          .fillColor(toneInk(a.tone))
+          .width(18)
+          .height(18)
+          .fillColor(a.tone === 'comfort' ? Palette.TEXT : toneAccent(a.tone))
       }
       .width(38)
       .height(38)
-      .borderRadius(12)
-      .backgroundColor(toneColor(a.tone))
+      .borderRadius(10)
+      .justifyContent(FlexAlign.Center)
+      .backgroundColor(toneTint(a.tone))
+
       Column({ space: 2 }) {
         Text(a.text)
-          .fontSize(16)
+          .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.TEXT)
         Text(`${hhmm(a.ts)} · ${statusLabel(a.status)}`)
-          .fontSize(13)
-          .fontColor(Palette.MUTED)
+          .fontSize(12)
+          .fontColor(a.status === AlertStatus.SENT ? Palette.RED :
+            (a.status === AlertStatus.COMING ? Palette.GREEN : Palette.MUTED))
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -348,15 +411,16 @@ struct CaregiverMonitor {
     .width('100%')
     .padding(12)
     .backgroundColor(Palette.SURFACE)
-    .borderRadius(16)
+    .borderRadius(12)
+    .border({ width: 1, color: Palette.BORDER })
   }
 
   @Builder
   pairingCard() {
-    Column({ space: 10 }) {
+    Column({ space: 12 }) {
       Text('Connect to the patient device')
         .fontSize(18)
-        .fontWeight(FontWeight.Bold)
+        .fontWeight(FontWeight.Medium)
         .fontColor(Palette.TEXT)
       Text(`On the patient device open Caregiver → Caregiver link. Both devices must be on the same Wi-Fi.`)
         .fontSize(13)
@@ -376,87 +440,104 @@ struct CaregiverMonitor {
         }
       })
       Text('Connect')
-        .fontSize(17)
-        .fontWeight(FontWeight.Bold)
+        .fontSize(16)
+        .fontWeight(FontWeight.Medium)
         .fontColor('#FFFFFF')
         .textAlign(TextAlign.Center)
         .width('100%')
         .height(52)
-        .backgroundColor(Palette.BLUE)
-        .borderRadius(16)
+        .backgroundColor(Palette.INK)
+        .borderRadius(12)
         .onClick(() => this.connect())
     }
     .alignItems(HorizontalAlign.Start)
     .width('100%')
+    .padding(16)
+    .backgroundColor(Palette.SURFACE)
+    .borderRadius(16)
+    .border({ width: 1, color: Palette.BORDER })
   }
 
   build() {
-    Scroll() {
-      Column({ space: 14 }) {
-        Row() {
-          Column({ space: 2 }) {
-            Text('OneMove · Caregiver')
-              .fontSize(13)
-              .fontWeight(FontWeight.Medium)
-              .letterSpacing(1)
-              .fontColor(Palette.MUTED)
-            Text(this.status.profile.length > 0 ? this.status.profile : 'Monitor')
-              .fontSize(28)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(Palette.TEXT)
-          }
-          .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
-          if (!this.editing) {
-            Text('Change')
-              .fontSize(14)
-              .fontColor(Palette.BLUE)
-              .padding(8)
-              .onClick(() => {
-                this.editing = true;
-              })
-          }
-        }
-        .width('100%')
-
-        if (this.editing) {
-          this.pairingCard()
-        } else {
-          this.overallCard()
-          // Keyed by id + status so the card is rebuilt when it changes (e.g. to "on the way"): a @Builder's
-          // value parameters alone would not refresh.
-          ForEach(this.activeAlert() !== undefined ? [this.activeAlert() as AlertItem] : [], (a: AlertItem) => {
-            this.activeAlertCard(a)
-          }, (a: AlertItem) => `${a.alertId}-${a.status}`)
-          Text('RECENT ALERTS')
-            .fontSize(13)
-            .fontWeight(FontWeight.Bold)
-            .letterSpacing(1)
-            .fontColor(Palette.MUTED)
-            .margin({ top: 6 })
-          if (this.alerts.length === 0) {
-            Text('No alerts yet')
-              .fontSize(15)
-              .fontColor(Palette.MUTED)
-          }
-          ForEach(this.alerts, (a: AlertItem) => {
-            this.historyRow(a)
-          }, (a: AlertItem) => `${a.alertId}-${a.status}`)
-        }
-
-        Text('Use this device as the patient device')
+    Column() {
+      Row({ space: 8 }) {
+        Text('MONITOR')
+          .fontSize(11)
+          .letterSpacing(1.5)
+          .fontColor(Palette.FAINT)
+        Circle({ width: 6, height: 6 })
+          .fill(this.connected() ? '#10B981' : Palette.FAINT)
+        Text(this.connected() ? 'Live' : 'Offline')
           .fontSize(13)
           .fontColor(Palette.MUTED)
-          .decoration({ type: TextDecorationType.Underline })
-          .margin({ top: 12 })
-          .onClick(() => this.becomePatientDevice())
+          .layoutWeight(1)
+        if (!this.editing) {
+          Text('Change')
+            .fontSize(13)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.TEXT)
+            .height(34)
+            .padding({ left: 12, right: 12 })
+            .borderRadius(8)
+            .border({ width: 1, color: Palette.BORDER })
+            .backgroundColor(Palette.SURFACE)
+            .onClick(() => {
+              this.editing = true;
+            })
+        }
       }
-      .alignItems(HorizontalAlign.Start)
-      .padding({ left: 16, right: 16, top: 52, bottom: 28 })
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 44, bottom: 10 })
+      .border({ width: { bottom: 1 }, color: Palette.BORDER })
+
+      Scroll() {
+        Column({ space: 12 }) {
+          Text(this.status.profile.length > 0 ? this.status.profile : 'Caregiver')
+            .fontSize(28)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.TEXT)
+
+          if (this.editing) {
+            this.pairingCard()
+          } else {
+            this.overallCard()
+            // Keyed by id + status so the card is rebuilt when it changes (e.g. to "on the way"): a @Builder's
+            // value parameters alone would not refresh.
+            ForEach(this.activeAlert() !== undefined ? [this.activeAlert() as AlertItem] : [], (a: AlertItem) => {
+              this.activeAlertCard(a)
+            }, (a: AlertItem) => `${a.alertId}-${a.status}`)
+            Text('RECENT ALERTS')
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .letterSpacing(1.5)
+              .fontColor(Palette.FAINT)
+              .margin({ top: 8 })
+            if (this.alerts.length === 0) {
+              Text('No alerts yet')
+                .fontSize(14)
+                .fontColor(Palette.MUTED)
+            }
+            ForEach(this.alerts, (a: AlertItem) => {
+              this.historyRow(a)
+            }, (a: AlertItem) => `${a.alertId}-${a.status}`)
+          }
+
+          Text('Use this device as the patient device')
+            .fontSize(12)
+            .fontColor(Palette.FAINT)
+            .decoration({ type: TextDecorationType.Underline })
+            .margin({ top: 16 })
+            .onClick(() => this.becomePatientDevice())
+        }
+        .alignItems(HorizontalAlign.Start)
+        .padding({ left: 16, right: 16, top: 16, bottom: 28 })
+      }
+      .layoutWeight(1)
+      .align(Alignment.Top)
+      .scrollBar(BarState.Off)
     }
     .width('100%')
     .height('100%')
-    .align(Alignment.Top)
     .backgroundColor(Palette.BG)
   }
 }
