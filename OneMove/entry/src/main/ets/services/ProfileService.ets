@@ -39,6 +39,8 @@ export class ProfileService {
   /** Every profile saved on this device: edited built-ins (same id) and caregiver-created ones. */
   private saved: UserProfile[] = [];
   private role: DeviceRole = 'patient';
+  /** False until someone picks what this phone is for (first launch shows the role screen). */
+  private roleChosen: boolean = false;
   private pairingCode: string = '';
   private targetHost: string = '';
   private targetCode: string = '';
@@ -54,6 +56,7 @@ export class ProfileService {
       this.activeId = this.store.getSync(KEY_ACTIVE, DEFAULT_PROFILES[0].id) as string;
       this.showMock = this.store.getSync(KEY_SHOW_MOCK, false) as boolean;
       this.role = (this.store.getSync(KEY_ROLE, 'patient') as string) === 'caregiver' ? 'caregiver' : 'patient';
+      this.roleChosen = this.store.hasSync(KEY_ROLE);
       this.pairingCode = this.store.getSync(KEY_PAIR_CODE, '') as string;
       if (this.pairingCode.length !== 4) {
         this.pairingCode = Math.floor(1000 + Math.random() * 9000).toString();
@@ -266,8 +269,13 @@ export class ProfileService {
     return this.role;
   }
 
+  hasChosenRole(): boolean {
+    return this.roleChosen;
+  }
+
   setRole(role: DeviceRole): void {
     this.role = role;
+    this.roleChosen = true;
     this.save(KEY_ROLE, role);
   }
 

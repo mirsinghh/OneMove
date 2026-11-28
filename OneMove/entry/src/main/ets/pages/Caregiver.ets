@@ -460,22 +460,6 @@ struct Caregiver {
             }
             .width('100%')
 
-            Text('Use this device as a caregiver monitor')
-              .fontSize(14)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(Palette.TEXT)
-              .textAlign(TextAlign.Center)
-              .width('100%')
-              .height(44)
-              .borderRadius(10)
-              .border({ width: 1, color: Palette.BORDER })
-              .onClick(() => {
-                profileService.setRole('caregiver');
-                batteryMonitor.stop(); // this phone now watches; it is not the one that must stay alive
-                const router = this.getUIContext().getRouter();
-                router.clear();
-                router.replaceUrl({ url: 'pages/CaregiverMonitor' });
-              })
           }
           .alignItems(HorizontalAlign.Start)
           .width('100%')
@@ -620,6 +604,48 @@ struct Caregiver {
           .borderRadius(16)
           .border({ width: 1, color: Palette.BORDER })
           .clip(true)
+
+          // What this phone is for (patient / caregiver), with one clear way to change it.
+          this.sectionTitle('THIS PHONE')
+          Row({ space: 12 }) {
+            Column() {
+              Image(iconFor('person'))
+                .width(20)
+                .height(20)
+                .fillColor(Palette.TEXT)
+            }
+            .width(40)
+            .height(40)
+            .borderRadius(20)
+            .justifyContent(FlexAlign.Center)
+            .backgroundColor(Palette.SURFACE_ALT)
+            Column({ space: 2 }) {
+              Text("The person's phone")
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(Palette.TEXT)
+              Text('Sends messages with face gestures')
+                .fontSize(12)
+                .fontColor(Palette.MUTED)
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+            Text('Change')
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Palette.TEXT)
+              .padding({ left: 12, right: 12, top: 7, bottom: 7 })
+              .borderRadius(8)
+              .border({ width: 1, color: Palette.BORDER })
+              .onClick(() => this.getUIContext().getRouter().pushUrl({
+                url: 'pages/RoleSelect', params: { switching: true }
+              }))
+          }
+          .width('100%')
+          .padding({ left: 14, right: 12, top: 12, bottom: 12 })
+          .backgroundColor(Palette.SURFACE)
+          .borderRadius(12)
+          .border({ width: 1, color: Palette.BORDER })
 
           Row({ space: 10 }) {
             Image(iconFor('arrow_back'))

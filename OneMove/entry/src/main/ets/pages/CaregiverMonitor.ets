@@ -3,12 +3,11 @@ import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AlertItem, careLinkClient, LinkState, PatientStatus } from '../services/CareLinkClient';
 import { AlertStatus, CARELINK_PORT, STALE_AFTER_MS } from '../services/CareLinkProtocol';
-import { careLinkServer } from '../services/CareLinkServer';
 import { profileService } from '../services/ProfileService';
 import { Palette, toneAccent, toneLabel, toneTint } from '../components/Labels';
 import { iconFor } from '../components/Icons';
 import { FormField } from '../components/FieldStyle';
-import { batteryMonitor, LOW_BATTERY, postNotification } from '../services/BatteryMonitor';
+import { LOW_BATTERY, postNotification } from '../services/BatteryMonitor';
 import { screenPower } from '../services/ScreenPower';
 import { pushRelay } from '../services/PushRelay';
 
@@ -212,16 +211,6 @@ struct CaregiverMonitor {
     this.editing = false;
   }
 
-  private becomePatientDevice(): void {
-    careLinkClient.disconnect();
-    profileService.setRole('patient');
-    careLinkServer.start();
-    batteryMonitor.start(() => profileService.active().name);
-    const router = this.getUIContext().getRouter();
-    router.clear();
-    router.replaceUrl({ url: 'pages/Index' })
-      .catch((e: Error) => hilog.error(0x4D41, 'Monitor', 'cannot open patient home: %{public}s', e.message));
-  }
 
   @Builder
   chip(text: string, color: string, bordered: boolean) {
@@ -472,7 +461,7 @@ struct CaregiverMonitor {
           .fontColor(Palette.MUTED)
           .layoutWeight(1)
         if (!this.editing) {
-          Text('Change')
+          Text('Connection')
             .fontSize(13)
             .fontWeight(FontWeight.Medium)
             .fontColor(Palette.TEXT)
@@ -522,13 +511,52 @@ struct CaregiverMonitor {
             }, (a: AlertItem) => `${a.alertId}-${a.status}`)
           }
 
-          Text('Use this device as the patient device')
-            .fontSize(12)
+          // What this phone is for, with one clear way to change it.
+          Text('THIS PHONE')
+            .fontSize(11)
+            .fontWeight(FontWeight.Medium)
+            .letterSpacing(1.5)
             .fontColor(Palette.FAINT)
-            .decoration({ type: TextDecorationType.Underline })
             .margin({ top: 16 })
-            .onClick(() => this.becomePatientDevice())
-        }
+          Row({ space: 12 }) {
+            Column() {
+              Image(iconFor('bell'))
+                .width(20)
+                .height(20)
+                .fillColor(Palette.TEXT)
+            }
+            .width(40)
+            .height(40)
+            .borderRadius(20)
+            .justifyContent(FlexAlign.Center)
+            .backgroundColor(Palette.SURFACE_ALT)
+            Column({ space: 2 }) {
+              Text('Caregiver phone')
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(Palette.TEXT)
+              Text('Receives the person\'s alerts')
+                .fontSize(12)
+                .fontColor(Palette.MUTED)
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+            Text('Change')
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Palette.TEXT)
+              .padding({ left: 12, right: 12, top: 7, bottom: 7 })
+              .borderRadius(8)
+              .border({ width: 1, color: Palette.BORDER })
+              .onClick(() => this.getUIContext().getRouter().pushUrl({
+                url: 'pages/RoleSelect', params: { switching: true }
+              }))
+          }
+          .width('100%')
+          .padding({ left: 14, right: 12, top: 12, bottom: 12 })
+          .backgroundColor(Palette.SURFACE)
+          .borderRadius(12)
+          .border({ width: 1, color: Palette.BORDER })        }
         .alignItems(HorizontalAlign.Start)
         .padding({ left: 16, right: 16, top: 16, bottom: 28 })
       }
