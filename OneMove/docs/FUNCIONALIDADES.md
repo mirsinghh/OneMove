@@ -8,9 +8,11 @@ tests o en el emulador** y qué **falta**. No cuenta nada como hecho si no lo es
   código y el registro de avisos se conservan; se recupera restaurando la tarjeta y la ruta.
 - **Emparejamiento del cuidador por HarmonyOS** (`NearbyLink`, `NearbyPair`): el móvil del cuidador encuentra el del
   paciente y se confirma un PIN; la IP + código de 4 dígitos queda como alternativa (ver `carelink.md`).
-- **Las herramientas de desarrollo están ocultas**: «Camera diagnostics» y los interruptores de simulación aparecen solo
-  tras tocar 5 veces el título DIAGNOSTICS de la consola del cuidador. Las páginas de prueba `VideoTest` y `VisionSelfTest`
-  se eliminaron.
+- **Herramientas de desarrollo**: «Camera diagnostics» y los interruptores de simulación son **visibles por defecto** en
+  la consola del cuidador (un commit posterior del equipo lo restauró); cinco toques en el título DIAGNOSTICS los ocultan o
+  los muestran. Las páginas de prueba `VideoTest` y `VisionSelfTest` se eliminaron.
+- **Los ajustes de Push están ocultos** en la consola (`SHOW_PUSH_SETTINGS = false` en `Caregiver.ets`); el código del
+  cliente y del relé sigue en el repositorio.
 - **Push al cuidador**: los avisos normales se envían tras la ventana de cancelación de 5 s; los urgentes salen al
   instante y, si la persona cancela, se manda un aviso de «falsa alarma». Push Kit **no está operativo** con la
   configuración actual (`client_id` es un marcador, falta cuenta de AppGallery Connect y un relé en marcha).

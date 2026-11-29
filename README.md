@@ -72,11 +72,15 @@ Code map (`OneMove/` is the DevEco project):
 3. Build and run on the phone, or from a terminal (PowerShell, adjust paths):
 
 ```powershell
+cd OneMove   # the DevEco project folder inside the repository
+# From a fresh clone, install the dependencies first (DevEco Studio does this by itself when it opens the project).
+# Without it the ArkTS build fails with "arkts-no-any-unknown" errors where `libentry.so` is imported.
+& 'C:\Program Files\Huawei\DevEco Studio\tools\ohpm\bin\ohpm.bat' install --all
+
 $env:JAVA_HOME      = 'C:\Program Files\Huawei\DevEco Studio\jbr'
 $env:DEVECO_SDK_HOME = 'C:\Program Files\Huawei\DevEco Studio\sdk'
 $env:NODE_HOME      = 'C:\Program Files\Huawei\DevEco Studio\tools\node'
 $env:Path = "$env:JAVA_HOME\bin;$env:NODE_HOME;$env:Path"
-cd OneMove
 & 'C:\Program Files\Huawei\DevEco Studio\tools\hvigor\bin\hvigorw.bat' assembleHap --mode module -p module=entry@default -p product=default --no-daemon
 
 $hdc = 'C:\Program Files\Huawei\DevEco Studio\sdk\default\openharmony\toolchains\hdc.exe'
@@ -85,6 +89,10 @@ $hdc = 'C:\Program Files\Huawei\DevEco Studio\sdk\default\openharmony\toolchains
 ```
 
 (`JAVA_HOME` is required: without it the packaging step fails with `spawn java ENOENT`.)
+
+Checked on 2026-11-29: a clean clone of the `unified` branch with no signing configuration, after `ohpm install`, builds an
+**unsigned** HAP (~9.8 MB). An unsigned HAP does not install on a phone: sign it with your own certificate (step 2). A
+debug-signed HAP is attached to the GitHub release `v1.0-hackatum`; it only installs on devices covered by our debug certificate.
 
 4. First launch asks *who this phone is for*: **the person** or **a caretaker**. Grant the camera permission on the person's phone.
 5. Try it: on the person's phone choose a profile in *Caretaker → Calibrate* (about 5–7 minutes), then use the patient screen.
@@ -140,6 +148,7 @@ camera pipeline, the N-API bridge, or the ArkTS UI/services.
 - Processing is on the device; images are not saved, uploaded or logged. Landmark dumps exist only behind a compile-time flag that is off.
 - CareLink sends the alert text, the profile name, battery and status on the local network, **unencrypted** and guarded only by a
   4-digit code (or a trusted HarmonyOS device). It is a prototype, not a secure channel.
-- The Caretaker button on the home screen has no lock.
+- The Caretaker button on the home screen has no lock, and the caretaker console also shows **camera diagnostics (a live camera
+  preview) and simulation switches** by default; five taps on the DIAGNOSTICS title hide them. The Huawei Push settings are hidden.
 - Third-party models and libraries: see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 - How AI was used to build it: see [AI_WORKFLOW.md](AI_WORKFLOW.md).
