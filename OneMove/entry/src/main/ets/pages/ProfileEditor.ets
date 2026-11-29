@@ -144,15 +144,36 @@ struct ProfileEditor {
     return validateProfile(this.draft(), this.calibratedAt > 0);
   }
 
+  /** The gesture that already does this action (enabled, other than `gesture`), or '' if the action is free. */
+  private takenBy(action: string, gesture: string): string {
+    const other = this.bindings.find((b: ActionBinding) => b.enabled && b.gesture !== gesture && b.action === action);
+    return other !== undefined ? gestureLabel(other.gesture) : '';
+  }
+
+  /** First action nobody uses yet (Select first, then moving), so a new gesture never duplicates another. */
+  private freeAction(gesture: string): string {
+    const free = ACTIONS.find((a: string) => this.takenBy(a, gesture) === '');
+    return free !== undefined ? free : Actions.NEXT_ELEMENT;
+  }
+
   private setAction(gesture: string, action: string): void {
+    if (this.takenBy(action, gesture).length > 0) {
+      return; // one action, one gesture
+    }
     this.bindings = this.bindings.map((b: ActionBinding): ActionBinding =>
       b.gesture === gesture ? { gesture: b.gesture, action: action, enabled: b.enabled } : b);
     this.touch();
   }
 
   private setEnabled(gesture: string, enabled: boolean): void {
-    this.bindings = this.bindings.map((b: ActionBinding): ActionBinding =>
-      b.gesture === gesture ? { gesture: b.gesture, action: b.action, enabled: enabled } : b);
+    this.bindings = this.bindings.map((b: ActionBinding): ActionBinding => {
+      if (b.gesture !== gesture) {
+        return b;
+      }
+      // Turning it back on must not collide with another gesture that took its action meanwhile.
+      const action = enabled && this.takenBy(b.action, gesture).length > 0 ? this.freeAction(gesture) : b.action;
+      return { gesture: b.gesture, action: action, enabled: enabled };
+    });
     this.touch();
   }
 
@@ -162,11 +183,8 @@ struct ProfileEditor {
   }
 
   private addGesture(gesture: string): void {
-    // The first gesture selects; the next ones default to moving the focus.
-    const hasSelect = this.bindings.some((b: ActionBinding) => b.action === Actions.SELECT);
-    this.bindings = this.bindings.concat([{
-      gesture: gesture, action: hasSelect ? Actions.NEXT_ELEMENT : Actions.SELECT, enabled: true
-    }]);
+    // The first gesture selects; the next ones take the next free action.
+    this.bindings = this.bindings.concat([{ gesture: gesture, action: this.freeAction(gesture), enabled: true }]);
     this.touch();
   }
 
@@ -314,8 +332,11 @@ struct ProfileEditor {
         .fontColor(Palette.MUTED)
       Flex({ wrap: FlexWrap.Wrap }) {
         ForEach(ACTIONS, (a: string) => {
-          EditorChip({ label: actionLabel(a), selected: b.action === a, onTap: () => this.setAction(b.gesture, a) })
-        }, (a: string) => `${b.gesture}-${a}`)
+          EditorChip({
+            label: actionLabel(a), selected: b.action === a, note: this.takenBy(a, b.gesture),
+            onTap: () => this.setAction(b.gesture, a)
+          })
+        }, (a: string) => `${b.gesture}-${a}-${b.action === a}-${this.takenBy(a, b.gesture)}`)
       }
       .width('100%')
       Text(actionHelp(b.action))
@@ -596,21 +617,32 @@ struct ProfileEditor {
 struct EditorChip {
   @Prop label: string = '';
   @Prop selected: boolean = false;
+  /** Name of the other gesture that already does this action: the chip is locked and says so. */
+  @Prop note: string = '';
   onTap: () => void = () => {
   };
 
   build() {
-    Text(this.label)
-      .fontSize(14)
-      .fontWeight(this.selected ? FontWeight.Bold : FontWeight.Medium)
-      .fontColor(this.selected ? '#FFFFFF' : Palette.TEXT)
-      .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-      .margin({ right: 6, bottom: 6 })
-      .backgroundColor(this.selected ? Palette.BLUE : Palette.SURFACE)
-      .borderRadius(16)
-      .border({ width: 1, color: this.selected ? Palette.BLUE : Palette.BORDER })
-      .accessibilityText(this.selected ? `${this.label}, selected` : this.label)
-      .onClick(() => this.onTap())
+    Column({ space: 1 }) {
+      Text(this.label)
+        .fontSize(14)
+        .fontWeight(this.selected ? FontWeight.Bold : FontWeight.Medium)
+        .fontColor(this.selected ? '#FFFFFF' : Palette.TEXT)
+      if (this.note.length > 0) {
+        Text(`used by ${this.note}`)
+          .fontSize(10)
+          .fontColor(Palette.MUTED)
+      }
+    }
+    .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+    .margin({ right: 6, bottom: 6 })
+    .backgroundColor(this.selected ? Palette.BLUE : (this.note.length > 0 ? Palette.SURFACE_ALT : Palette.SURFACE))
+    .borderRadius(16)
+    .border({ width: 1, color: this.selected ? Palette.BLUE : Palette.BORDER })
+    .opacity(this.note.length > 0 ? 0.6 : 1)
+    .accessibilityText(this.selected ? `${this.label}, selected` :
+      (this.note.length > 0 ? `${this.label}, already used by ${this.note}` : this.label))
+    .onClick(() => this.onTap())
   }
 }
 

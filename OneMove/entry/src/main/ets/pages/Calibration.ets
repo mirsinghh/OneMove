@@ -35,6 +35,8 @@ const GAUGE_RANGE = 1.25; // the gauge shows 0..125 % so going past the maximum 
 const GOOD_QUALITY = 0.7;
 const WEAK_QUALITY = 0.4;
 const SECONDS_PER_STEP = 50;
+/** Eyes-only gaze steps: calibrated for everyone so the range matches this person's eyes. */
+const GAZE_STEPS: string[] = ['GAZE_LEFT', 'GAZE_RIGHT'];
 
 type Phase = 'starting' | 'unavailable' | 'intro' | 'running' | 'done';
 type Sub = 'rest-run' | 'relax' | 'hold' | 'captured';
@@ -151,6 +153,10 @@ struct Calibration {
   @State inBand: boolean = false;
   private profile: UserProfile = profileService.active();
   private steps: string[] = [];
+  private profileGestures: string[] = [];
+  private eyesInProfile: boolean = false;
+  @State stepCount: number = 0;
+  @State includeEyes: boolean = true;
   private unsupported: string[] = [];
   private captureCount: Map<string, number> = new Map<string, number>();
   private session: EngineSession = new EngineSession();
@@ -173,13 +179,29 @@ struct Calibration {
     const params = this.getUIContext().getRouter().getParams() as CalibrationTarget;
     const target = params !== undefined && params !== null ? profileService.find(params.id) : undefined;
     this.profile = target ?? profileService.active();
-    const wanted = this.profile.calibration.gestures.map((g: GestureConfig) => g.gesture);
-    this.steps = [REST].concat(wanted.filter((g: string) => ENGINE_GESTURES.includes(g)));
-    this.unsupported = wanted.filter((g: string) => !ENGINE_GESTURES.includes(g));
+    this.profileGestures = this.profile.calibration.gestures.map((g: GestureConfig) => g.gesture);
+    // Eye movements are offered for every profile: a person-specific range makes them far more reliable later.
+    this.eyesInProfile = GAZE_STEPS.every((g: string) => this.profileGestures.includes(g));
+    this.rebuildSteps();
     this.camPlan = await this.session.prepare(this.getUIContext().getHostContext() as common.UIAbilityContext);
     if (this.camPlan === undefined) {
       this.phase = 'unavailable';
     }
+  }
+
+  /** Steps = rest + the profile's gestures (+ looking left and right when the switch is on). */
+  private rebuildSteps(): void {
+    const wanted = this.profileGestures.slice();
+    if (this.includeEyes) {
+      GAZE_STEPS.forEach((g: string) => {
+        if (!wanted.includes(g)) {
+          wanted.push(g);
+        }
+      });
+    }
+    this.steps = [REST].concat(wanted.filter((g: string) => ENGINE_GESTURES.includes(g)));
+    this.unsupported = wanted.filter((g: string) => !ENGINE_GESTURES.includes(g));
+    this.stepCount = this.steps.length;
   }
 
   onPageShow(): void {
@@ -336,7 +358,7 @@ struct Calibration {
   }
 
   private estimatedMinutes(): number {
-    return Math.max(1, Math.ceil(this.steps.length * SECONDS_PER_STEP / 60));
+    return Math.max(1, Math.ceil(this.stepCount * SECONDS_PER_STEP / 60));
   }
 
   private stepNames(): string {
@@ -927,7 +949,7 @@ struct Calibration {
         .width(16)
         .height(16)
         .fillColor(Palette.BLUE)
-      Text(`Phone steady, 40 cm away, light on the face. ${this.steps.length} steps · about ` +
+      Text(`Phone steady, 40 cm away, light on the face. ${this.stepCount} steps · about ` +
         `${this.estimatedMinutes()} min.`)
         .fontSize(13)
         .fontColor(Palette.MUTED)
@@ -935,6 +957,31 @@ struct Calibration {
     }
     .width('100%')
     .alignItems(VerticalAlign.Top)
+    if (!this.eyesInProfile) {
+      Row({ space: 12 }) {
+        Column({ space: 2 }) {
+          Text('Also calibrate the eyes')
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.TEXT)
+          Text('Look left and look right, head still. Two more steps; gives this person a reliable eye range.')
+            .fontSize(12)
+            .fontColor(Palette.MUTED)
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        Toggle({ type: ToggleType.Switch, isOn: this.includeEyes })
+          .selectedColor(Palette.INK)
+          .onChange((on: boolean) => {
+            this.includeEyes = on;
+            this.rebuildSteps();
+          })
+      }
+      .width('100%')
+      .padding(14)
+      .backgroundColor(Palette.SURFACE)
+      .borderRadius(16)
+    }
     this.faceChip()
     AppButton({
       label: this.faceFound ? 'Start calibration' : 'Waiting for a face…', kind: 'primary', active: this.faceFound,
@@ -945,7 +992,7 @@ struct Calibration {
   @Builder
   runningSection() {
     Column({ space: 6 }) {
-      Text(`STEP ${this.stepIndex + 1} OF ${this.steps.length}`)
+      Text(`STEP ${this.stepIndex + 1} OF ${this.stepCount}`)
         .fontSize(13)
         .fontWeight(FontWeight.Bold)
         .letterSpacing(1)

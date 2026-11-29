@@ -1,3 +1,4 @@
+import { actionLabel, gestureLabel } from '../components/Labels';
 import { gestureDef } from '../models/GestureLibrary';
 import { ActionBinding, Actions, NavigationModes, UserProfile } from '../models/Models';
 
@@ -22,6 +23,20 @@ export function validateProfile(profile: UserProfile, calibrated: boolean): Prof
   if (profile.name.trim().length === 0) {
     issues.push({ level: 'error', text: 'The profile needs a name.' });
   }
+  // Each action belongs to one gesture: two gestures doing the same thing is a configuration mistake.
+  const owner = new Map<string, string>();
+  profile.bindings.filter((b: ActionBinding) => b.enabled).forEach((b: ActionBinding) => {
+    const first = owner.get(b.action);
+    if (first !== undefined) {
+      issues.push({
+        level: 'error',
+        text: `"${gestureLabel(first)}" and "${gestureLabel(b.gesture)}" both do "${actionLabel(b.action)}". ` +
+          'Each action can only have one gesture: change one of them.'
+      });
+    } else {
+      owner.set(b.action, b.gesture);
+    }
+  });
   const selects = bound(profile, Actions.SELECT);
   if (selects.length === 0) {
     issues.push({ level: 'error', text: 'No gesture selects. Bind one gesture to "Select".' });
