@@ -37,6 +37,8 @@ const FACE_GRACE_MS: number = 1500;
 struct Index {
   @State profile: UserProfile = profileService.active();
   @State focus: number = 0;
+  /** Height (vp) the grid really gets on this screen; tiles size icon, label and text from it. */
+  @State gridH: number = 0;
   @State confirming: CareMessage | undefined = undefined;
   @State tracking: boolean = gestureBus.isTracking();
   @State paused: boolean = false;
@@ -507,7 +509,7 @@ struct Index {
             .fill(this.engineOn ? '#10B981' : Palette.FAINT)
             .margin(5)
         }
-        .width(76)
+        .width(56)
         // Sensor profiles are landscape; the phone is portrait.
         .aspectRatio(this.camPlan.preview.height / this.camPlan.preview.width)
         .borderRadius(12)
@@ -638,6 +640,15 @@ struct Index {
     .transition(TransitionEffect.OPACITY.animation({ duration: 250 }))
   }
 
+  /** Height of one tile (vp): grid area minus padding (16) and the two row gaps (20), over 3 rows. */
+  private tileH(): number {
+    return this.gridH > 0 ? Math.max(0, (this.gridH - 36) / 3) : 120;
+  }
+
+  private tileIconSize(): number {
+    return Math.max(18, Math.min(40, this.tileH() * 0.26));
+  }
+
   // Tile colours stay light; focus is shown by the ring, scale, shadow and progress line.
   // Urgent tiles keep a light red surface so they are found first.
   private tileBg(msg: CareMessage, index: number): string {
@@ -662,44 +673,58 @@ struct Index {
   messageTile(msg: CareMessage, index: number) {
     Stack({ alignContent: Alignment.Bottom }) {
       Column() {
-        Row({ space: 5 }) {
-          Circle({ width: 6, height: 6 })
-            .fill(this.tileLabel(msg, index))
-          Text(toneLabel(msg.tone).toUpperCase())
-            .fontSize(10)
-            .fontWeight(FontWeight.Medium)
-            .letterSpacing(0.8)
-            .fontColor(this.tileLabel(msg, index))
+        if (this.tileH() >= 84) {
+          Row({ space: 5 }) {
+            Circle({ width: 6, height: 6 })
+              .fill(this.tileLabel(msg, index))
+            Text(toneLabel(msg.tone).toUpperCase())
+              .fontSize(10)
+              .fontWeight(FontWeight.Medium)
+              .letterSpacing(0.8)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .fontColor(this.tileLabel(msg, index))
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .margin({ bottom: 4 })
         }
-        .width('100%')
 
+        // Fixed-size icon box: the text below gets whatever height is left and shrinks to it.
         Column() {
           Image(iconFor(msg.icon))
-            .width(this.profile.layoutSide === 'center' ? 42 : 38)
-            .height(this.profile.layoutSide === 'center' ? 42 : 38)
+            .width(this.tileIconSize())
+            .height(this.tileIconSize())
             .fillColor(this.tileIcon(msg, index))
             .objectFit(ImageFit.Contain)
         }
         .width('100%')
-        .layoutWeight(1)
+        .height(this.tileIconSize() + 4)
         .alignItems(HorizontalAlign.Start)
         .justifyContent(FlexAlign.Center)
 
-        // Shrinks to fit instead of overflowing; never splits words (harder to read with aphasia).
-        Text(msg.text)
-          .width('100%')
-          .maxFontSize(20)
-          .minFontSize(12)
-          .maxLines(3)
-          .heightAdaptivePolicy(TextHeightAdaptivePolicy.LAYOUT_CONSTRAINT_FIRST)
-          .wordBreak(WordBreak.NORMAL)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(this.tileInk(index))
-          .textAlign(TextAlign.Start)
+        // Takes the remaining height and shrinks the font to fit; never splits words (harder to read with aphasia).
+        Column() {
+          Text(msg.text)
+            .width('100%')
+            .height('100%')
+            .maxFontSize(20)
+            .minFontSize(10)
+            .maxLines(3)
+            .heightAdaptivePolicy(TextHeightAdaptivePolicy.LAYOUT_CONSTRAINT_FIRST)
+            .wordBreak(WordBreak.NORMAL)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.tileInk(index))
+            .textAlign(TextAlign.Start)
+            .align(Alignment.BottomStart)
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .clip(true)
       }
       .width('100%')
       .height('100%')
-      .padding({ left: 12, right: 12, top: 12, bottom: 14 })
+      .padding({ left: 10, right: 10, top: 10, bottom: 12 })
 
       if (this.focus === index) {
         if (this.scanRunning()) {
@@ -758,6 +783,9 @@ struct Index {
     }
     .width('100%')
     .layoutWeight(1)
+    .onAreaChange((_old: Area, area: Area) => {
+      this.gridH = Number(area.height);
+    })
     .justifyContent(this.profile.layoutSide === 'left' ? FlexAlign.Start :
       (this.profile.layoutSide === 'right' ? FlexAlign.End : FlexAlign.Center))
     .transition(TransitionEffect.OPACITY.animation({ duration: 180, curve: Curve.EaseOut }))
@@ -844,6 +872,8 @@ struct Index {
 
   @Builder
   confirmView(msg: CareMessage) {
+    // Scroll: on short screens or large fonts the Yes/No options stay reachable.
+    Scroll() {
     Column({ space: 20 }) {
       Column() {
         Row({ space: 6 }) {
@@ -910,8 +940,12 @@ struct Index {
       .padding({ left: 2, right: 2 })
     }
     .width('100%')
-    .layoutWeight(1)
+    .constraintSize({ minHeight: '100%' })
     .justifyContent(FlexAlign.Center)
+    }
+    .width('100%')
+    .layoutWeight(1)
+    .scrollBar(BarState.Off)
     // Screen change grid -> question: short fade + scale so the switch is noticed, not decorative.
     .transition(TransitionEffect.OPACITY.combine(TransitionEffect.scale({ x: 0.96, y: 0.96 }))
       .animation({ duration: 220, curve: Curve.EaseOut }))
@@ -944,6 +978,7 @@ struct Index {
       }
       .width('100%')
 
+      Scroll() {
       Flex({ wrap: FlexWrap.Wrap }) {
         ForEach(this.legend(), (b: ActionBinding) => {
           Row({ space: 6 }) {
@@ -959,7 +994,7 @@ struct Index {
               .fontWeight(FontWeight.Medium)
               .fontColor(Palette.TEXT)
           }
-          .padding({ left: 10, right: 10, top: 7, bottom: 7 })
+          .padding({ left: 8, right: 8, top: 5, bottom: 5 })
           .backgroundColor(Palette.SURFACE)
           .borderRadius(10)
           .border({ width: 1, color: Palette.BORDER })
@@ -967,10 +1002,14 @@ struct Index {
         }, (b: ActionBinding) => `${b.gesture}-${b.action}`)
       }
       .width('100%')
+      }
+      .width('100%')
+      .scrollBar(BarState.Off)
+      .constraintSize({ maxHeight: 110 }) // the legend never takes the grid's room; it scrolls instead
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+    .padding({ left: 16, right: 16, top: 10, bottom: 6 })
     .backgroundColor(Palette.SURFACE_ALT)
     .border({ width: { top: 1 }, color: Palette.BORDER })
   }
@@ -1000,7 +1039,10 @@ struct Index {
       .layoutWeight(1)
       .padding({ left: 16, right: 16, top: 12, bottom: 12 })
 
-      this.gestureLegend()
+      // While the Yes/No question is up, both options need the room more than the hint list does.
+      if (this.confirming === undefined) {
+        this.gestureLegend()
+      }
     }
     .width('100%')
     .height('100%')

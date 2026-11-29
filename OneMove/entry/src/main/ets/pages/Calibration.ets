@@ -155,6 +155,8 @@ struct Calibration {
   private captureCount: Map<string, number> = new Map<string, number>();
   private session: EngineSession = new EngineSession();
   private xController: XComponentController = new XComponentController();
+  /** Width (vp) of the row the preview sits in; the preview is capped by height so the buttons below stay on screen. */
+  @State previewRowW: number = 360;
   private previewSurfaceId: string = '';
   private unsubscribe: (() => void) | undefined = undefined;
   private advanceTimer: number = -1;
@@ -853,7 +855,7 @@ struct Calibration {
             this.previewSurfaceId = this.xController.getXComponentSurfaceId();
             this.startSession();
           })
-          .width(this.phase === 'running' ? '38%' : '50%')
+          .width(this.previewWidth())
           // Sensor profiles are landscape; the phone is portrait.
           .aspectRatio(this.camPlan.preview.height / this.camPlan.preview.width)
           .borderRadius(16)
@@ -861,7 +863,19 @@ struct Calibration {
       }
       .width('100%')
       .justifyContent(FlexAlign.Center)
+      .onAreaChange((_old: Area, area: Area) => {
+        this.previewRowW = Number(area.width);
+      })
     }
+  }
+
+  /** 50% (38% while running) of the width, but never taller than ~230 vp (190 while running). */
+  private previewWidth(): number {
+    const running = this.phase === 'running';
+    const byWidth = this.previewRowW * (running ? 0.38 : 0.5);
+    const ratio = this.camPlan !== undefined ? this.camPlan.preview.height / this.camPlan.preview.width : 0.5625;
+    const byHeight = (running ? 190 : 230) * ratio;
+    return Math.max(80, Math.min(byWidth, byHeight));
   }
 
   @Builder

@@ -302,15 +302,25 @@ struct CameraTest {
       .margin({ top: 8 })
   }
 
+  /** Width (vp) of the row holding the preview; the preview is capped in height so the readings stay in view. */
+  @State previewRowW: number = 360;
+
+  private previewWidth(): number {
+    const ratio = this.plan !== undefined ? this.plan.preview.height / this.plan.preview.width : 0.5625;
+    return Math.max(80, Math.min(this.previewRowW * 0.55, 260 * ratio));
+  }
+
   // ArkUI V1: a @Builder only refreshes when its state changes if it takes ONE object-literal parameter (passed by
   // reference). Plain positional parameters are evaluated once, so the screen would freeze on the first values.
   @Builder
   statRow(a: StatArgs) {
-    Row() {
+    // Wrap: when label + value do not fit on one line (narrow screen, large font) the value drops under the label
+    // instead of squeezing the label into one letter per line.
+    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
       Text(a.label)
         .fontSize(14)
         .fontColor(Palette.MUTED)
-        .layoutWeight(1)
+        .margin({ right: 12 })
       Text(a.value)
         .fontSize(15)
         .fontWeight(FontWeight.Medium)
@@ -441,7 +451,7 @@ struct CameraTest {
                 this.previewSurfaceId = this.xController.getXComponentSurfaceId();
                 this.startSession();
               })
-              .width('55%')
+              .width(this.previewWidth())
               // Sensor profiles are landscape; the phone is portrait.
               .aspectRatio(this.plan.preview.height / this.plan.preview.width)
               .borderRadius(16)
@@ -449,6 +459,9 @@ struct CameraTest {
           }
           .width('100%')
           .justifyContent(FlexAlign.Center)
+          .onAreaChange((_old: Area, area: Area) => {
+            this.previewRowW = Number(area.width);
+          })
         }
 
         this.sectionTitle('ENGINE')

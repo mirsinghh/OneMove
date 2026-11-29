@@ -356,19 +356,29 @@ struct ActivityDashboard {
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.TEXT)
-        Text(a.status === AlertStatus.SENT ? `${hhmm(a.ts)} · ${a.profile}` :
-          `${hhmm(a.ts)} · ${a.profile} · after ${duration(a.statusTs - a.ts)}`)
+        Text(`${hhmm(a.ts)} · ${a.profile}`)
           .fontSize(13)
           .fontColor(Palette.MUTED)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
-      Text(statusLabel(a.status))
-        .fontSize(12)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(statusColor(a.status))
-        .textAlign(TextAlign.End)
-        .constraintSize({ maxWidth: 110 })
+      // Outcome and "after 7 s" stacked on the right, so neither wraps in the middle of a word on narrow screens.
+      Column({ space: 2 }) {
+        Text(statusLabel(a.status))
+          .fontSize(12)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(statusColor(a.status))
+          .textAlign(TextAlign.End)
+        if (a.status !== AlertStatus.SENT) {
+          Text(`after ${duration(a.statusTs - a.ts)}`)
+            .fontSize(12)
+            .fontColor(Palette.MUTED)
+        }
+      }
+      .alignItems(HorizontalAlign.End)
+      .constraintSize({ maxWidth: 130 })
     }
     .width('100%')
     .padding(12)

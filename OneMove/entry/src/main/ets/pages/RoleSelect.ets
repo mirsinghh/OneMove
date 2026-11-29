@@ -64,6 +64,8 @@ struct RoleSelect {
   }
 
   build() {
+    // Scrolls on short screens / large system fonts so the button is never pushed out of reach.
+    Scroll() {
     Column() {
       Column({ space: 6 }) {
         Text('ONEMOVE')
@@ -131,8 +133,12 @@ struct RoleSelect {
         .onClick(() => this.apply())
     }
     .width('100%')
-    .height('100%')
+    .constraintSize({ minHeight: '100%' })
     .padding({ left: 20, right: 20, bottom: 28 })
+    }
+    .width('100%')
+    .height('100%')
+    .scrollBar(BarState.Off)
     .backgroundColor(Palette.BG)
   }
 }
