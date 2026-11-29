@@ -177,7 +177,8 @@ Hallazgos de API verificados en el dispositivo (API 24):
 - Los fotogramas de preview llegan con `image.format = 25` (NV21). `getComponent(YUV_Y/U/V)` lanza "Unsupport arg type";
   `getComponent(ComponentType.JPEG)` devuelve TODO el buffer crudo (640x640: 618 496 B = Y + VU entrelazado con relleno;
   rowStride 640, pixelStride 1).
-- `CameraDevice` NO tiene `cameraOrientation` en los .d.ts de la API 24: la orientacion se busca probando rotaciones.
+- (Corregido 2026-11-29) `CameraDevice.cameraOrientation` SI existe en los .d.ts de la API 24 (`@ohos.multimedia.camera.d.ts:2044`);
+  una primera lectura mia lo dio por inexistente por buscar en un rango de lineas demasiado corto.
 - La camara arranca con el permiso `ohos.permission.CAMERA` (user_grant) y diálogo del sistema.
 
 Medido (ventanas de 1 s, 640x480 de trabajo, rostro presente, CPU 2 hilos, fp16 off, SIN filtros): rostro detectado en

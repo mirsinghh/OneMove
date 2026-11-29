@@ -115,7 +115,7 @@ struct RoleSelect {
       Blank()
 
       if (this.choice === 'caregiver' && !(this.switching && this.current === 'caregiver')) {
-        Text('Next: enter the address and 4-digit code shown on the person\'s phone (Caretaker > Caretaker link).')
+        Text('Next: tap "Find the person\'s phone" and confirm the PIN on both phones.')
           .fontSize(12)
           .fontColor(Palette.MUTED)
           .margin({ bottom: 10 })

@@ -20,6 +20,8 @@ struct Caretaker {
   @State profiles: UserProfile[] = profileService.profiles();
   @State hasDeleted: boolean = profileService.hasDeletedDefaults();
   @State calibrated: boolean = profileService.getCalibration(profileService.active().id).length > 0;
+  @State devOptions: boolean = false;
+  private devTaps: number = 0;
   @State localAddress: string = '';
   @State linkedCaregivers: number = careLinkServer.connectedCaregivers();
   @State relayUrl: string = profileService.getRelayUrl();
@@ -529,7 +531,21 @@ struct Caretaker {
           .border({ width: 1, color: Palette.BORDER })
 
           // Diagnostics
-          this.sectionTitle('DIAGNOSTICS')
+          // Five taps on this title reveal the developer options (camera diagnostics and simulation). Hidden by default
+          // so a normal user never lands on test tools.
+          Text('DIAGNOSTICS')
+            .fontSize(11)
+            .fontWeight(FontWeight.Medium)
+            .letterSpacing(1.5)
+            .fontColor(Palette.FAINT)
+            .margin({ top: 10 })
+            .onClick(() => {
+              this.devTaps++;
+              if (this.devTaps >= 5) {
+                this.devTaps = 0;
+                this.devOptions = !this.devOptions;
+              }
+            })
           Column() {
             Row({ space: 12 }) {
               Image(iconFor('bolt'))
@@ -560,61 +576,63 @@ struct Caretaker {
             Divider().color(Palette.BORDER)
             this.diagRow('target', 'Calibration', this.calibrated ? 'Calibrated' : 'Not calibrated', this.calibrated,
               () => this.getUIContext().getRouter().pushUrl({ url: 'pages/Calibration' }))
-            Divider().color(Palette.BORDER)
-            this.diagRow('camera', 'Camera diagnostics', '', false,
-              () => this.getUIContext().getRouter().pushUrl({ url: 'pages/CameraTest' }))
-            Divider().color(Palette.BORDER)
-            Row({ space: 12 }) {
-              Image(iconFor('sliders'))
-                .width(18)
-                .height(18)
-                .fillColor(Palette.MUTED)
-              Column({ space: 2 }) {
-                Text('Simulation panel')
-                  .fontSize(15)
-                  .fontColor(Palette.TEXT)
-                Text('Buttons that imitate gestures, for demos. Off by default')
-                  .fontSize(12)
-                  .fontColor(Palette.MUTED)
+            if (this.devOptions) {
+              Divider().color(Palette.BORDER)
+              this.diagRow('camera', 'Camera diagnostics', '', false,
+                () => this.getUIContext().getRouter().pushUrl({ url: 'pages/CameraTest' }))
+              Divider().color(Palette.BORDER)
+              Row({ space: 12 }) {
+                Image(iconFor('sliders'))
+                  .width(18)
+                  .height(18)
+                  .fillColor(Palette.MUTED)
+                Column({ space: 2 }) {
+                  Text('Simulation panel')
+                    .fontSize(15)
+                    .fontColor(Palette.TEXT)
+                  Text('Buttons that imitate gestures, for demos. Off by default')
+                    .fontSize(12)
+                    .fontColor(Palette.MUTED)
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+                Toggle({ type: ToggleType.Switch, isOn: this.showMock })
+                  .selectedColor(Palette.INK)
+                  .onChange((on: boolean) => {
+                    this.showMock = on;
+                    profileService.setMockPanelVisible(on);
+                  })
               }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-              Toggle({ type: ToggleType.Switch, isOn: this.showMock })
-                .selectedColor(Palette.INK)
-                .onChange((on: boolean) => {
-                  this.showMock = on;
-                  profileService.setMockPanelVisible(on);
-                })
-            }
-            .width('100%')
-            .padding({ left: 16, right: 12, top: 12, bottom: 12 })
-            Divider().color(Palette.BORDER)
-            Row({ space: 12 }) {
-              Image(iconFor('person'))
-                .width(18)
-                .height(18)
-                .fillColor(Palette.MUTED)
-              Column({ space: 2 }) {
-                Text('Simulation profile')
-                  .fontSize(15)
-                  .fontColor(Palette.TEXT)
-                Text('Anna: eyes only, auto scanning, for demos. Off by default; when on, it appears in the profile list')
-                  .fontSize(12)
-                  .fontColor(Palette.MUTED)
+              .width('100%')
+              .padding({ left: 16, right: 12, top: 12, bottom: 12 })
+              Divider().color(Palette.BORDER)
+              Row({ space: 12 }) {
+                Image(iconFor('person'))
+                  .width(18)
+                  .height(18)
+                  .fillColor(Palette.MUTED)
+                Column({ space: 2 }) {
+                  Text('Simulation profile')
+                    .fontSize(15)
+                    .fontColor(Palette.TEXT)
+                  Text('Anna: eyes only, auto scanning, for demos. Off by default; when on, it appears in the profile list')
+                    .fontSize(12)
+                    .fontColor(Palette.MUTED)
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+                Toggle({ type: ToggleType.Switch, isOn: this.simulationProfileOn })
+                  .selectedColor(Palette.INK)
+                  .onChange((on: boolean) => {
+                    this.simulationProfileOn = on;
+                    profileService.setProfileEnabled(SIMULATION_PROFILE_ID, on);
+                    this.profiles = profileService.profiles();
+                    this.activeId = profileService.active().id;
+                  })
               }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-              Toggle({ type: ToggleType.Switch, isOn: this.simulationProfileOn })
-                .selectedColor(Palette.INK)
-                .onChange((on: boolean) => {
-                  this.simulationProfileOn = on;
-                  profileService.setProfileEnabled(SIMULATION_PROFILE_ID, on);
-                  this.profiles = profileService.profiles();
-                  this.activeId = profileService.active().id;
-                })
+              .width('100%')
+              .padding({ left: 16, right: 12, top: 12, bottom: 12 })
             }
-            .width('100%')
-            .padding({ left: 16, right: 12, top: 12, bottom: 12 })
           }
           .width('100%')
           .backgroundColor(Palette.SURFACE)

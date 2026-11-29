@@ -1089,7 +1089,7 @@ struct Calibration {
     ForEach(this.results, (r: ResultRow) => {
       this.resultCard({ row: r })
     }, (r: ResultRow) => `${r.gesture}-${r.kind}`)
-    Text('Next: try the gestures in Caretaker → Camera diagnostics, or use the patient screen. ' +
+    Text('Next: try the gestures on the patient screen. ' +
       'You can calibrate again at any time; the new result replaces this one.')
       .fontSize(14)
       .fontColor(Palette.MUTED)

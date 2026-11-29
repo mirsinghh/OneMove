@@ -12,6 +12,8 @@ import { pushRelay } from './PushRelay';
 import { nearbyLink } from './NearbyLink';
 
 const TAG = 'CareLinkServer';
+/** How long a normal alert's push is held back: same as the patient's cancel window (AlertDispatcher.CANCEL_WINDOW_MS). */
+const PUSH_HOLD_MS: number = 5000;
 
 class Client {
   conn: socket.TCPSocketConnection;
@@ -88,6 +90,11 @@ export class CareLinkServer {
     return this.running;
   }
 
+  /** Normal alerts whose push is held back during the cancel window (alertId -> timer). */
+  private pendingPush: Map<string, number> = new Map();
+  /** Alerts whose push already went out (so a cancel can send the follow-up). */
+  private pushedAlerts: Set<string> = new Set();
+
   /** Called when the alert screen opens on the patient's device. Returns the alert id. */
   sendAlert(msg: CareMessage): string {
     const id = `${Date.now()}`;
@@ -104,9 +111,23 @@ export class CareLinkServer {
     m.status = AlertStatus.SENT;
     this.broadcast(m);
     // Also through Huawei Push: reaches caretakers whose app is closed or phone locked, or who are away.
+    // Urgent alerts go out at once (safety first); if the person cancels, a follow-up push says it was a false alarm.
+    // Normal alerts wait for the cancel window, so a cancelled one never reaches the caretaker's lock screen.
     const now = new Date();
     const hhmm = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
-    pushRelay.notify(`${m.profile}: ${msg.text}`, `${msg.urgent ? 'Urgent alert' : 'Alert'} · ${hhmm}`, msg.urgent);
+    const title = `${m.profile}: ${msg.text}`;
+    const body = `${msg.urgent ? 'Urgent alert' : 'Alert'} · ${hhmm}`;
+    if (msg.urgent) {
+      this.pushedAlerts.add(id);
+      pushRelay.notify(title, body, true);
+    } else {
+      const timer: number = setTimeout(() => {
+        this.pendingPush.delete(id);
+        this.pushedAlerts.add(id);
+        pushRelay.notify(title, body, false);
+      }, PUSH_HOLD_MS);
+      this.pendingPush.set(id, timer);
+    }
     return id;
   }
 
@@ -115,6 +136,14 @@ export class CareLinkServer {
     if (this.activeAlertId === alertId) {
       this.activeAlertId = '';
     }
+    const pending: number | undefined = this.pendingPush.get(alertId);
+    if (pending !== undefined) {
+      clearTimeout(pending); // cancelled (or closed) before its push went out: no push at all
+      this.pendingPush.delete(alertId);
+    } else if (status === AlertStatus.CANCELLED && this.pushedAlerts.has(alertId)) {
+      pushRelay.notify(`${profileService.active().name}: false alarm`, 'The person cancelled the last alert', false);
+    }
+    this.pushedAlerts.delete(alertId);
     const m = newMessage(LinkType.ALERT_UPDATE);
     m.alertId = alertId;
     m.status = status;

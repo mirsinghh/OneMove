@@ -4,8 +4,6 @@
     "pages/Caregiver",
     "pages/CaregiverMonitor",
     "pages/CameraTest",
-    "pages/VisionSelfTest",
-    "pages/VideoTest",
     "pages/Calibration",
     "pages/ProfileEditor",
     "pages/NearbyPair",
