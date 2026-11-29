@@ -17,6 +17,33 @@ export class BatteryState {
 
 export type BatteryListener = (s: BatteryState) => void;
 
+/** One point of the level history (kept for the chart in the battery screen). */
+export class BatterySample {
+  ts: number = 0;
+  level: number = 0;
+  plugged: boolean = false;
+}
+
+/** What OneMove has used since it started on this phone. */
+export class BatteryUsage {
+  /** When OneMove started measuring (app start), ms since epoch. */
+  startedAt: number = 0;
+  startLevel: number = -1;
+  /** Milliseconds the phone ran on battery since then. */
+  unpluggedMs: number = 0;
+  /** Percentage points lost while unplugged, and gained while charging. */
+  drainedPct: number = 0;
+  chargedPct: number = 0;
+  /** Percentage points per hour on battery, -1 until there is enough data to say. */
+  ratePerHour: number = -1;
+  /** Hours left at that rate, -1 when unknown (or charging). */
+  hoursLeft: number = -1;
+  samples: BatterySample[] = [];
+}
+
+const MIN_RATE_MS = 10 * 60 * 1000; // below ten minutes on battery a whole-percent reading says too little
+const MAX_SAMPLES = 120;
+
 /**
  * Remembers which low-battery step was already announced so each step warns only once,
  * and starts over once the phone is plugged in or recharged.
@@ -76,7 +103,7 @@ export function askNotificationPermission(context: common.UIAbilityContext): voi
 
 /**
  * Battery of the patient's phone. If it dies, the person loses their only way to communicate,
- * so low levels are announced on this device and (through CareLink) on the caregiver's device.
+ * so low levels are announced on this device and (through CareLink) on the caretaker's device.
  */
 export class BatteryMonitor {
   state: BatteryState = new BatteryState();
@@ -85,6 +112,62 @@ export class BatteryMonitor {
   private subscriber: commonEventManager.CommonEventSubscriber | undefined = undefined;
   private pollTimer: number = -1;
   private patientName: () => string = () => 'the patient';
+  private usageData: BatteryUsage = new BatteryUsage();
+  private lastReadTs: number = 0;
+
+  /** Consumption since OneMove started, with an estimate of the drain rate and the battery life left. */
+  usage(): BatteryUsage {
+    const u = this.usageData;
+    // Count the time since the last reading too, so the figures keep moving between battery events.
+    let unplugged = u.unpluggedMs;
+    if (this.lastReadTs > 0 && !this.state.plugged && this.state.level >= 0) {
+      unplugged += Date.now() - this.lastReadTs;
+    }
+    const out = new BatteryUsage();
+    out.startedAt = u.startedAt;
+    out.startLevel = u.startLevel;
+    out.unpluggedMs = unplugged;
+    out.drainedPct = u.drainedPct;
+    out.chargedPct = u.chargedPct;
+    out.samples = u.samples.slice();
+    if (unplugged >= MIN_RATE_MS && u.drainedPct > 0) {
+      out.ratePerHour = u.drainedPct / (unplugged / 3600000);
+      if (!this.state.plugged && this.state.level > 0) {
+        out.hoursLeft = this.state.level / out.ratePerHour;
+      }
+    }
+    return out;
+  }
+
+  private track(prev: BatteryState, s: BatteryState, now: number): void {
+    const u = this.usageData;
+    if (u.startedAt === 0) {
+      u.startedAt = now;
+      u.startLevel = s.level;
+    }
+    if (prev.level >= 0 && this.lastReadTs > 0) {
+      if (!prev.plugged) {
+        u.unpluggedMs += now - this.lastReadTs;
+      }
+      if (s.level < prev.level && !s.plugged) {
+        u.drainedPct += prev.level - s.level;
+      } else if (s.level > prev.level) {
+        u.chargedPct += s.level - prev.level;
+      }
+    }
+    this.lastReadTs = now;
+    const last = u.samples.length > 0 ? u.samples[u.samples.length - 1] : undefined;
+    if (last === undefined || last.level !== s.level || last.plugged !== s.plugged) {
+      const sample = new BatterySample();
+      sample.ts = now;
+      sample.level = s.level;
+      sample.plugged = s.plugged;
+      u.samples.push(sample);
+      if (u.samples.length > MAX_SAMPLES) {
+        u.samples.shift();
+      }
+    }
+  }
 
   start(patientName: () => string): void {
     if (this.pollTimer >= 0) {
@@ -142,6 +225,9 @@ export class BatteryMonitor {
       return;
     }
     const changed = s.level !== this.state.level || s.plugged !== this.state.plugged;
+    if (s.level >= 0) {
+      this.track(this.state, s, Date.now());
+    }
     this.state = s;
     const step = this.tracker.check(s.level, s.plugged);
     if (step > 0) {

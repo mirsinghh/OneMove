@@ -10,7 +10,7 @@ class RoleParams {
 }
 
 /**
- * "Who is this phone for?" Shown on first launch, and when a caregiver wants to change what this
+ * "Who is this phone for?" Shown on first launch, and when a caretaker wants to change what this
  * phone does. One clear choice between two cards instead of buttons hidden in settings.
  */
 @Entry
@@ -35,7 +35,7 @@ struct RoleSelect {
     if (this.switching && this.choice === this.current) {
       return 'Keep as it is';
     }
-    return this.choice === 'patient' ? 'Use as the person\'s phone' : 'Use as caregiver phone';
+    return this.choice === 'patient' ? 'Use as the person\'s phone' : 'Use as caretaker phone';
   }
 
   private apply(): void {
@@ -71,7 +71,7 @@ struct RoleSelect {
           .fontSize(26)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.TEXT)
-        Text('You can change this later from the caregiver area.')
+        Text('You can change this later from the caretaker area.')
           .fontSize(14)
           .fontColor(Palette.MUTED)
       }
@@ -94,7 +94,7 @@ struct RoleSelect {
         })
         RoleCard({
           icon: 'bell',
-          title: 'A caregiver',
+          title: 'A caretaker',
           subtitle: 'Your own phone, to follow the person from anywhere at home.',
           points: ['Receives their alerts as they happen', 'Tells them "I\'m on my way"',
             'Warns about low battery or lost connection'],
@@ -110,7 +110,7 @@ struct RoleSelect {
       Blank()
 
       if (this.choice === 'caregiver' && !(this.switching && this.current === 'caregiver')) {
-        Text('Next: enter the address and 4-digit code shown on the person\'s phone (Caregiver > Caregiver link).')
+        Text('Next: enter the address and 4-digit code shown on the person\'s phone (Caretaker > Caretaker link).')
           .fontSize(12)
           .fontColor(Palette.MUTED)
           .margin({ bottom: 10 })

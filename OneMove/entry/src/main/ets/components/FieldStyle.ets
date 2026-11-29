@@ -1,7 +1,7 @@
 import { Palette } from './Labels';
 
 /**
- * Text fields for caregiver screens (patients never type). One look everywhere:
+ * Text fields for caretaker screens (patients never type). One look everywhere:
  * label above, white field on the warm neutral background, hairline border,
  * and a 2 px blue border + blue caret while the field is being edited.
  */

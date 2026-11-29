@@ -19,14 +19,14 @@ export class RelayResult {
 }
 
 /**
- * Huawei Push Kit, so the caregiver is warned even with OneMove closed and the phone locked.
+ * Huawei Push Kit, so the caretaker is warned even with OneMove closed and the phone locked.
  *
- *  - Caregiver phone: gets its push token and hands it to the patient phone during CareLink pairing.
+ *  - Caretaker phone: gets its push token and hands it to the patient phone during CareLink pairing.
  *  - Patient phone: on an alert or low battery, asks the OneMove push relay (tools/push-relay) to send
  *    a notification to those tokens. The relay holds the Huawei credentials; the app never does.
  */
 export class PushRelay {
-  /** Caregiver side. Empty string if Push Kit is not set up (no client_id / AGC signing) or unavailable. */
+  /** Caretaker side. Empty string if Push Kit is not set up (no client_id / AGC signing) or unavailable. */
   async fetchToken(): Promise<string> {
     try {
       const token = await pushService.getToken();
@@ -64,7 +64,7 @@ export class PushRelay {
       return result;
     }
     if (tokens.length === 0) {
-      result.detail = 'No caregiver phone registered yet';
+      result.detail = 'No caretaker phone registered yet';
       return result;
     }
     const payload = new NotifyBody();

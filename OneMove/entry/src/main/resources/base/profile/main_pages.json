@@ -1,7 +1,6 @@
 {
   "src": [
     "pages/Index",
-    "pages/Alert",
     "pages/Caregiver",
     "pages/CaregiverMonitor",
     "pages/CameraTest",
@@ -10,6 +9,7 @@
     "pages/Calibration",
     "pages/ProfileEditor",
     "pages/ActivityDashboard",
+    "pages/BatteryDetail",
     "pages/RoleSelect"
   ]
 }

@@ -18,8 +18,8 @@ export default class EntryAbility extends UIAbility {
     profileService.init(this.context);
     alertLog.init(this.context);
     if (profileService.hasChosenRole() && profileService.getRole() === 'patient') {
-      careLinkServer.start(); // lets paired caregiver devices on the LAN follow alerts live
-      batteryMonitor.start(() => profileService.active().name); // low battery warnings here and on caregivers' phones
+      careLinkServer.start(); // lets paired caretaker devices on the LAN follow alerts live
+      batteryMonitor.start(() => profileService.active().name); // low battery warnings here and on caretakers' phones
     }
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
   }

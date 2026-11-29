@@ -24,7 +24,7 @@ export interface LoggedAlert {
 export type AlertLogListener = () => void;
 
 /**
- * Local history of the alerts sent from this device, so a caregiver can review them on the patient's own
+ * Local history of the alerts sent from this device, so a caretaker can review them on the patient's own
  * phone (no second device needed). Stored as a JSON file on the device, newest first, last 100 kept.
  */
 export class AlertLog {
@@ -46,7 +46,7 @@ export class AlertLog {
     return this.entries.slice();
   }
 
-  /** The alert still waiting for someone (sent or caregiver coming), if any. */
+  /** The alert still waiting for someone (sent or caretaker coming), if any. */
   active(): LoggedAlert | undefined {
     return this.entries.find((a: LoggedAlert) => a.status === AlertStatus.SENT || a.status === AlertStatus.COMING);
   }

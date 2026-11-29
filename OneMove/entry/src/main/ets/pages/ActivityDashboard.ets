@@ -10,6 +10,28 @@ class DayGroup {
   items: LoggedAlert[] = [];
 }
 
+class DayBar {
+  label: string = '';
+  total: number = 0;
+  urgent: number = 0;
+  isToday: boolean = false;
+}
+
+class MessageCount {
+  text: string = '';
+  icon: string = '';
+  tone: string = '';
+  count: number = 0;
+}
+
+class Outcome {
+  label: string = '';
+  count: number = 0;
+  color: string = '';
+}
+
+const WEEKDAYS: string[] = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
 function two(n: number): string {
   return n.toString().padStart(2, '0');
 }
@@ -52,7 +74,7 @@ function duration(ms: number): string {
 function statusLabel(s: string): string {
   switch (s) {
     case AlertStatus.COMING:
-      return 'Caregiver on the way';
+      return 'Caretaker on the way';
     case AlertStatus.CANCELLED:
       return 'Cancelled by the person';
     case AlertStatus.ATTENDED:
@@ -76,8 +98,8 @@ function statusColor(s: string): string {
 }
 
 /**
- * Caregiver panel on the patient's own device: current state, today's summary and the alert history.
- * Same information a remote caregiver gets over CareLink, without needing a second phone.
+ * Caretaker panel on the patient's own device: current state, today's summary and the alert history.
+ * Same information a remote caretaker gets over CareLink, without needing a second phone.
  */
 @Entry
 @Component
@@ -130,6 +152,94 @@ struct ActivityDashboard {
     }
     const total = answered.reduce((sum: number, a: LoggedAlert) => sum + (a.statusTs - a.ts), 0);
     return duration(total / answered.length);
+  }
+
+  /** Alerts per day for the last 7 days, oldest first. */
+  private lastDays(): DayBar[] {
+    const out: DayBar[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const ts = this.now - i * 24 * 3600 * 1000;
+      const bar = new DayBar();
+      bar.label = i === 0 ? 'Today' : WEEKDAYS[new Date(ts).getDay()];
+      bar.isToday = i === 0;
+      const key = dayKey(ts);
+      const dayAlerts = this.alerts.filter((a: LoggedAlert) => dayKey(a.ts) === key);
+      bar.total = dayAlerts.length;
+      bar.urgent = dayAlerts.filter((a: LoggedAlert) => a.urgent).length;
+      out.push(bar);
+    }
+    return out;
+  }
+
+  private maxDay(): number {
+    return Math.max(1, ...this.lastDays().map((d: DayBar) => d.total));
+  }
+
+  /** The messages sent most often, to show what the person asks for the most. */
+  private topMessages(): MessageCount[] {
+    const out: MessageCount[] = [];
+    this.alerts.forEach((a: LoggedAlert) => {
+      let m = out.find((x: MessageCount) => x.text === a.text);
+      if (m === undefined) {
+        m = new MessageCount();
+        m.text = a.text;
+        m.icon = a.icon;
+        m.tone = a.tone;
+        out.push(m);
+      }
+      m.count++;
+    });
+    return out.sort((a: MessageCount, b: MessageCount) => b.count - a.count).slice(0, 4);
+  }
+
+  private outcomes(): Outcome[] {
+    const count = (s: string): number => this.alerts.filter((a: LoggedAlert) => a.status === s).length;
+    const list: Outcome[] = [];
+    const add = (label: string, n: number, color: string): void => {
+      const o = new Outcome();
+      o.label = label;
+      o.count = n;
+      o.color = color;
+      list.push(o);
+    };
+    add('Attended', count(AlertStatus.ATTENDED), Palette.GREEN);
+    add('On the way', count(AlertStatus.COMING), Palette.BLUE);
+    add('Waiting', count(AlertStatus.SENT), Palette.RED);
+    add('Cancelled', count(AlertStatus.CANCELLED), Palette.FAINT);
+    return list;
+  }
+
+  private answered(): LoggedAlert[] {
+    return this.alerts.filter((a: LoggedAlert) =>
+      a.status === AlertStatus.ATTENDED || a.status === AlertStatus.COMING);
+  }
+
+  private fastest(): string {
+    const a = this.answered();
+    if (a.length === 0) {
+      return '—';
+    }
+    return duration(Math.min(...a.map((x: LoggedAlert) => x.statusTs - x.ts)));
+  }
+
+  private answeredRate(): string {
+    const considered = this.alerts.filter((a: LoggedAlert) => a.status !== AlertStatus.CANCELLED);
+    if (considered.length === 0) {
+      return '—';
+    }
+    return `${Math.round(this.answered().length * 100 / considered.length)}%`;
+  }
+
+  private busiestHour(): string {
+    if (this.alerts.length === 0) {
+      return '—';
+    }
+    const hours: number[] = new Array<number>(24).fill(0);
+    this.alerts.forEach((a: LoggedAlert) => {
+      hours[new Date(a.ts).getHours()]++;
+    });
+    const best = hours.indexOf(Math.max(...hours));
+    return `${two(best)}:00`;
   }
 
   private groups(): DayGroup[] {
@@ -271,7 +381,7 @@ struct ActivityDashboard {
       Column({ space: 12 }) {
         Row() {
           Column({ space: 2 }) {
-            Text('Caregiver · this device')
+            Text('Caretaker · this device')
               .fontSize(13)
               .fontWeight(FontWeight.Medium)
               .letterSpacing(1)
@@ -304,10 +414,158 @@ struct ActivityDashboard {
         }
         .width('100%')
 
-        Text(`Active profile: ${profileService.active().name} · ${this.linked === 1 ? '1 remote caregiver' :
-          `${this.linked} remote caregivers`} connected`)
+        Row({ space: 8 }) {
+          StatTile({ value: this.answeredRate(), label: 'answered' })
+            .layoutWeight(1)
+          StatTile({ value: this.fastest(), label: 'fastest response' })
+            .layoutWeight(1)
+          StatTile({ value: this.busiestHour(), label: 'busiest hour' })
+            .layoutWeight(1)
+        }
+        .width('100%')
+
+        Text(`Active profile: ${profileService.active().name} · ${this.linked === 1 ? '1 remote caretaker' :
+          `${this.linked} remote caretakers`} connected`)
           .fontSize(13)
           .fontColor(Palette.MUTED)
+
+        // Last 7 days
+        Text('LAST 7 DAYS')
+          .fontSize(13)
+          .fontWeight(FontWeight.Bold)
+          .letterSpacing(1)
+          .fontColor(Palette.MUTED)
+          .margin({ top: 6 })
+        Row({ space: 6 }) {
+          ForEach(this.lastDays(), (d: DayBar) => {
+            Column({ space: 4 }) {
+              Text(d.total > 0 ? `${d.total}` : '')
+                .fontSize(12)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(Palette.TEXT)
+              Column() {
+                if (d.urgent > 0) {
+                  Column()
+                    .width('100%')
+                    .height(Math.max(3, 70 * d.urgent / this.maxDay()))
+                    .backgroundColor(Palette.RED)
+                }
+                if (d.total - d.urgent > 0) {
+                  Column()
+                    .width('100%')
+                    .height(Math.max(3, 70 * (d.total - d.urgent) / this.maxDay()))
+                    .backgroundColor(d.isToday ? Palette.INK : Palette.FAINT)
+                }
+                if (d.total === 0) {
+                  Column()
+                    .width('100%')
+                    .height(2)
+                    .backgroundColor(Palette.BORDER)
+                }
+              }
+              .width('100%')
+              .height(70)
+              .justifyContent(FlexAlign.End)
+              .borderRadius(4)
+              .clip(true)
+              Text(d.label)
+                .fontSize(11)
+                .fontColor(d.isToday ? Palette.TEXT : Palette.MUTED)
+                .fontWeight(d.isToday ? FontWeight.Bold : FontWeight.Normal)
+            }
+            .layoutWeight(1)
+          }, (d: DayBar) => `${d.label}-${d.total}-${d.urgent}`)
+        }
+        .width('100%')
+        .padding(14)
+        .backgroundColor(Palette.SURFACE)
+        .borderRadius(16)
+
+        if (this.alerts.length > 0) {
+          Text('MOST REQUESTED')
+            .fontSize(13)
+            .fontWeight(FontWeight.Bold)
+            .letterSpacing(1)
+            .fontColor(Palette.MUTED)
+            .margin({ top: 6 })
+          Column({ space: 10 }) {
+            ForEach(this.topMessages(), (m: MessageCount) => {
+              Row({ space: 10 }) {
+                Stack() {
+                  Image(iconFor(m.icon))
+                    .width(16)
+                    .height(16)
+                    .fillColor(toneInk(m.tone))
+                }
+                .width(32)
+                .height(32)
+                .borderRadius(10)
+                .backgroundColor(toneColor(m.tone))
+                Column({ space: 4 }) {
+                  Row() {
+                    Text(m.text)
+                      .fontSize(14)
+                      .fontColor(Palette.TEXT)
+                      .layoutWeight(1)
+                    Text(`${m.count}`)
+                      .fontSize(14)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(Palette.TEXT)
+                  }
+                  .width('100%')
+                  Progress({ value: m.count, total: this.topMessages()[0].count, type: ProgressType.Linear })
+                    .color(toneInk(m.tone))
+                    .backgroundColor(Palette.SURFACE_ALT)
+                    .height(6)
+                }
+                .layoutWeight(1)
+              }
+              .width('100%')
+            }, (m: MessageCount) => `${m.text}-${m.count}`)
+          }
+          .width('100%')
+          .padding(16)
+          .backgroundColor(Palette.SURFACE)
+          .borderRadius(16)
+
+          Text('OUTCOMES')
+            .fontSize(13)
+            .fontWeight(FontWeight.Bold)
+            .letterSpacing(1)
+            .fontColor(Palette.MUTED)
+            .margin({ top: 6 })
+          Column({ space: 12 }) {
+            Row() {
+              ForEach(this.outcomes().filter((o: Outcome) => o.count > 0), (o: Outcome) => {
+                Column()
+                  .height(10)
+                  .layoutWeight(o.count)
+                  .backgroundColor(o.color)
+              }, (o: Outcome) => `${o.label}-${o.count}`)
+            }
+            .width('100%')
+            .height(10)
+            .borderRadius(5)
+            .clip(true)
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(this.outcomes(), (o: Outcome) => {
+                Row({ space: 6 }) {
+                  Circle({ width: 8, height: 8 })
+                    .fill(o.color)
+                  Text(`${o.label} ${o.count}`)
+                    .fontSize(13)
+                    .fontColor(Palette.MUTED)
+                }
+                .margin({ right: 16, bottom: 4 })
+              }, (o: Outcome) => `${o.label}-${o.count}`)
+            }
+            .width('100%')
+          }
+          .width('100%')
+          .padding(16)
+          .backgroundColor(Palette.SURFACE)
+          .borderRadius(16)
+        }
 
         Text('HISTORY')
           .fontSize(13)

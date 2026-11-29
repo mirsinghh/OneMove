@@ -39,7 +39,7 @@ export class PatientStatus {
 export type ClientListener = () => void;
 
 /**
- * Runs on the caregiver's device. Connects to the patient's device over the local network,
+ * Runs on the caretaker's device. Connects to the patient's device over the local network,
  * keeps reconnecting, and exposes live status plus the alert feed.
  */
 export class CareLinkClient {
@@ -180,7 +180,7 @@ export class CareLinkClient {
     this.notify();
   }
 
-  /** Low battery on the patient's phone is announced here too: the caregiver is the one who can plug it in. */
+  /** Low battery on the patient's phone is announced here too: the caretaker is the one who can plug it in. */
   private checkBattery(): void {
     const step = this.lowBattery.check(this.status.battery, this.status.plugged);
     if (step > 0) {

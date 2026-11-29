@@ -53,7 +53,7 @@ function statusLabel(s: string): string {
 }
 
 /**
- * Remote caregiver view: live status of the person and their alerts, received from the patient's
+ * Remote caretaker view: live status of the person and their alerts, received from the patient's
  * device over the local network (no cloud).
  */
 @Entry
@@ -78,7 +78,7 @@ struct CaregiverMonitor {
       this.now = Date.now();
       this.watchLink();
     }, 1000);
-    // The caregiver's own phone may sleep normally (only the patient's phone stays awake).
+    // The caretaker's own phone may sleep normally (only the patient's phone stays awake).
     screenPower.keepOn(this.getUIContext().getHostContext() as common.UIAbilityContext, false);
     // Push token goes to the patient phone with the next pairing, so alerts arrive even with this app closed.
     pushRelay.fetchToken().then((t: string) => careLinkClient.setPushToken(t));
@@ -125,7 +125,7 @@ struct CaregiverMonitor {
     }
   }
 
-  /** Connected -> lost: tell the caregiver even if they are not looking at this screen. */
+  /** Connected -> lost: tell the caretaker even if they are not looking at this screen. */
   private watchLink(): void {
     const c = this.connected();
     if (this.wasConnected && !c && this.linkState !== 'idle') {
@@ -342,6 +342,23 @@ struct CaregiverMonitor {
         .height(52)
         .backgroundColor(Palette.GREEN_LIGHT)
         .borderRadius(12)
+        // The patient cannot press anything: closing the alert is up to the caretaker.
+        Row({ space: 10 }) {
+          Image(iconFor('check_circle'))
+            .width(20)
+            .height(20)
+            .fillColor('#FFFFFF')
+          Text('Attended · close the alert')
+            .fontSize(17)
+            .fontWeight(FontWeight.Medium)
+            .fontColor('#FFFFFF')
+        }
+        .justifyContent(FlexAlign.Center)
+        .width('100%')
+        .height(56)
+        .backgroundColor(Palette.INK)
+        .borderRadius(12)
+        .onClick(() => careLinkClient.sendAck(a.alertId, AlertStatus.ATTENDED))
       } else {
         Row({ space: 10 }) {
           Image(iconFor('check'))
@@ -411,7 +428,7 @@ struct CaregiverMonitor {
         .fontSize(18)
         .fontWeight(FontWeight.Medium)
         .fontColor(Palette.TEXT)
-      Text(`On the patient device open Caregiver → Caregiver link. Both devices must be on the same Wi-Fi.`)
+      Text(`On the patient device open Caretaker → Caretaker link. Both devices must be on the same Wi-Fi.`)
         .fontSize(13)
         .fontColor(Palette.MUTED)
       FormField({
@@ -481,7 +498,7 @@ struct CaregiverMonitor {
 
       Scroll() {
         Column({ space: 12 }) {
-          Text(this.status.profile.length > 0 ? this.status.profile : 'Caregiver')
+          Text(this.status.profile.length > 0 ? this.status.profile : 'Caretaker')
             .fontSize(28)
             .fontWeight(FontWeight.Medium)
             .fontColor(Palette.TEXT)
@@ -531,7 +548,7 @@ struct CaregiverMonitor {
             .justifyContent(FlexAlign.Center)
             .backgroundColor(Palette.SURFACE_ALT)
             Column({ space: 2 }) {
-              Text('Caregiver phone')
+              Text('Caretaker phone')
                 .fontSize(15)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(Palette.TEXT)

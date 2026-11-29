@@ -11,8 +11,13 @@ import { profileService } from '../services/ProfileService';
 import { actionLabel, gestureLabel, Palette, toneAccent, toneLabel, toneTint } from '../components/Labels';
 import { iconFor } from '../components/Icons';
 import { MockPanel } from '../components/MockPanel';
+import { Ripple } from '../components/Ripple';
+import { hapticTap } from '../services/Haptics';
 import { batteryMonitor, BatteryState, LOW_BATTERY } from '../services/BatteryMonitor';
 import { screenPower } from '../services/ScreenPower';
+import { alertDispatcher, CANCEL_WINDOW_MS, isAlertShown, SentAlert } from '../services/AlertDispatcher';
+import { AlertStatus } from '../services/CareLinkProtocol';
+import { careLinkServer } from '../services/CareLinkServer';
 
 const GRID_COLUMNS: number = 3;
 const CONFIRM_SEND: number = 0;
@@ -36,6 +41,10 @@ struct Index {
   @State camPlan: CameraPlan | undefined = undefined;
   @State battery: BatteryState = batteryMonitor.state;
   @State dimmed: boolean = false;
+  /** The alert just sent, shown as a banner above the grid (the person never leaves the grid). */
+  @State sentAlert: SentAlert | undefined = undefined;
+  @State tick: number = Date.now();
+  private bannerTimer: number = -1;
   private lastUseTs: number = Date.now();
   private idleTimer: number = -1;
   private messages: CareMessage[] = DEFAULT_MESSAGES;
@@ -45,8 +54,6 @@ struct Index {
   private session: EngineSession = new EngineSession();
   private xController: XComponentController = new XComponentController();
   private previewSurfaceId: string = '';
-  /** Set while the Alert screen is on top: it also listens to gestures, so the camera must keep running. */
-  private keepCameraOnHide: boolean = false;
 
   async aboutToAppear(): Promise<void> {
     // Real camera + engine when available; on failure (emulator, no permission) the Mock Engine stays.
@@ -71,11 +78,10 @@ struct Index {
   }
 
   onPageShow(): void {
-    this.keepCameraOnHide = false;
     if (this.previewSurfaceId.length > 0 && !this.session.isRunning()) {
       this.startCamera();
     }
-    // The caregiver may have switched profile or settings.
+    // The caretaker may have switched profile or settings.
     this.profile = profileService.active();
     this.showMock = profileService.isMockPanelVisible();
     this.mapper = new ActionMapper(this.profile);
@@ -93,6 +99,8 @@ struct Index {
       this.battery = s;
     }));
     this.battery = batteryMonitor.state;
+    this.unsubscribers.push(alertDispatcher.onChange(() => this.syncSent()));
+    this.syncSent();
     // The phone must not lock while the person relies on it; dim instead when idle.
     screenPower.keepOn(this.hostContext(), true);
     this.lastUseTs = Date.now();
@@ -108,10 +116,9 @@ struct Index {
       clearInterval(this.idleTimer);
       this.idleTimer = -1;
     }
-    this.wake(); // alert / caregiver screens always at normal brightness
-    if (!this.keepCameraOnHide) {
-      this.stopCamera(); // e.g. the caregiver area opens camera diagnostics, which needs the pipeline
-    }
+    this.stopBannerTimer();
+    this.wake(); // caretaker screens always at normal brightness
+    this.stopCamera(); // e.g. the caretaker area opens camera diagnostics, which needs the pipeline
   }
 
   /** Back while confirming a message = "No, go back" (instead of leaving the app). */
@@ -207,6 +214,10 @@ struct Index {
 
   private onAction(action: string): void {
     const n = this.itemCount();
+    if (this.paused && action !== Actions.RESUME_RECOGNITION) {
+      this.lastInput = `${this.lastInput.split(' → ')[0]} → ignored (paused)`;
+      return;
+    }
     switch (action) {
       case Actions.NEXT_ELEMENT:
         this.focus = (this.focus + 1) % n;
@@ -223,6 +234,11 @@ struct Index {
         this.moveRow(1);
         break;
       case Actions.SELECT:
+        // Right after sending, repeating Select cancels the alert (false alarm) instead of choosing again.
+        if (this.confirming === undefined && alertDispatcher.cancel()) {
+          this.lastInput = `${this.lastInput.split(' → ')[0]} → alert cancelled`;
+          break;
+        }
         this.select();
         break;
       case Actions.BACK:
@@ -267,6 +283,7 @@ struct Index {
       this.confirming = msg;
       this.focus = CONFIRM_SEND;
       this.restartScan();
+      hapticTap(45); // the screen changed: say so with a buzz too
     }
   }
 
@@ -276,10 +293,43 @@ struct Index {
     this.restartScan();
   }
 
+  /** Sends the alert and stays on the grid: a banner says it went out, and the person can keep communicating. */
   private send(msg: CareMessage): void {
-    this.keepCameraOnHide = true;
-    this.getUIContext().getRouter().pushUrl({ url: 'pages/Alert', params: msg })
-      .catch((e: Error) => hilog.error(0x4D41, 'Index', 'cannot open alert: %{public}s', e.message));
+    alertDispatcher.send(msg);
+    this.focus = GRID_CENTER;
+    this.restartScan();
+  }
+
+  private syncSent(): void {
+    this.sentAlert = alertDispatcher.current();
+    this.tick = Date.now();
+    if (this.sentAlert !== undefined && isAlertShown(this.sentAlert, this.tick) && this.bannerTimer < 0) {
+      // One tick a second while the banner is on screen (the cancel countdown); stops by itself afterwards.
+      this.bannerTimer = setInterval(() => {
+        this.tick = Date.now();
+        if (this.sentAlert === undefined || !isAlertShown(this.sentAlert, this.tick)) {
+          this.stopBannerTimer();
+        }
+      }, 1000);
+    }
+  }
+
+  private stopBannerTimer(): void {
+    if (this.bannerTimer >= 0) {
+      clearInterval(this.bannerTimer);
+      this.bannerTimer = -1;
+    }
+  }
+
+  private bannerShown(): boolean {
+    return this.sentAlert !== undefined && isAlertShown(this.sentAlert, this.tick);
+  }
+
+  private cancelSecondsLeft(): number {
+    if (this.sentAlert === undefined || this.sentAlert.status !== AlertStatus.SENT) {
+      return 0;
+    }
+    return Math.max(0, Math.ceil((this.sentAlert.sentTs + CANCEL_WINDOW_MS - this.tick) / 1000));
   }
 
   private legend(): ActionBinding[] {
@@ -292,6 +342,9 @@ struct Index {
   }
 
   private statusText(): string {
+    if (this.paused) {
+      return 'Paused · gestures ignored';
+    }
     const nav = this.isScanning() ? 'Scanning' : 'Direct nav';
     if (!this.engineOn && !this.showMock) {
       // No camera (no permission, emulator) and simulation off: say so instead of a fake "face detected".
@@ -301,30 +354,13 @@ struct Index {
   }
 
   private statusDot(): string {
+    if (this.paused) {
+      return Palette.RED;
+    }
     if (!this.engineOn && !this.showMock) {
       return Palette.FAINT;
     }
     return this.tracking ? '#10B981' : Palette.RED;
-  }
-
-  private focusText(): string {
-    if (this.confirming !== undefined) {
-      return this.focus === CONFIRM_SEND ? 'Yes, send' : 'No, go back';
-    }
-    if (this.dimmed) {
-      return 'Any gesture wakes the screen';
-    }
-    return this.messages[this.focus] !== undefined ? this.messages[this.focus].text : '';
-  }
-
-  private modeText(): string {
-    if (this.paused) {
-      return 'PAUSED';
-    }
-    if (this.dimmed) {
-      return 'SAVING';
-    }
-    return this.isScanning() ? `SCAN ${(this.profile.scanIntervalMs / 1000).toFixed(1)}s` : 'DIRECT';
   }
 
   @Builder
@@ -370,12 +406,35 @@ struct Index {
               .border({ width: 1, color: Palette.MOCK, radius: 6 })
           }
         }
+
+        // Caretaker access under the patient's name and status.
+        Row({ space: 5 }) {
+          Image(iconFor('lock'))
+            .width(15)
+            .height(15)
+            .fillColor(Palette.MUTED)
+          Text('CARETAKER')
+            .fontSize(11)
+            .fontWeight(FontWeight.Medium)
+            .letterSpacing(1)
+            .fontColor('#374151')
+        }
+        .height(34)
+        .padding({ left: 10, right: 10 })
+        .margin({ top: 8 })
+        .backgroundColor(Palette.SURFACE)
+        .borderRadius(8)
+        .border({ width: 1, color: Palette.BORDER })
+        .accessibilityText('Caretaker mode')
+        .onClick(() => this.getUIContext().getRouter().pushUrl({ url: 'pages/Caregiver' }))
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
+      // The camera always sits in the top-right corner, the last element of the header.
       if (this.camPlan !== undefined) {
-        // Small preview so the user can see the camera is working (processed on device, never stored).
+        // Preview big enough to check the face is centred (processed on device, never stored). The ring is green
+        // while a face is tracked, red when it is lost.
         Stack({ alignContent: Alignment.TopEnd }) {
           XComponent({ type: XComponentType.SURFACE, controller: this.xController })
             .onLoad(() => {
@@ -384,37 +443,18 @@ struct Index {
             })
             .width('100%')
             .height('100%')
-          Circle({ width: 5, height: 5 })
+          Circle({ width: 8, height: 8 })
             .fill(this.engineOn ? '#10B981' : Palette.FAINT)
-            .margin(4)
+            .margin(5)
         }
-        .width(34)
+        .width(76)
         // Sensor profiles are landscape; the phone is portrait.
         .aspectRatio(this.camPlan.preview.height / this.camPlan.preview.width)
-        .borderRadius(8)
-        .border({ width: 1, color: Palette.BORDER })
+        .borderRadius(12)
+        .border({ width: 2, color: !this.engineOn ? Palette.BORDER : (this.tracking ? '#10B981' : Palette.RED) })
         .clip(true)
         .accessibilityText('Camera preview')
       }
-
-      Row({ space: 5 }) {
-        Image(iconFor('lock'))
-          .width(15)
-          .height(15)
-          .fillColor(Palette.MUTED)
-        Text('CAREGIVER')
-          .fontSize(11)
-          .fontWeight(FontWeight.Medium)
-          .letterSpacing(1)
-          .fontColor('#374151')
-      }
-      .height(34)
-      .padding({ left: 10, right: 10 })
-      .backgroundColor(Palette.SURFACE)
-      .borderRadius(8)
-      .border({ width: 1, color: Palette.BORDER })
-      .accessibilityText('Caregiver mode')
-      .onClick(() => this.getUIContext().getRouter().pushUrl({ url: 'pages/Caregiver' }))
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 44, bottom: 10 })
@@ -445,6 +485,77 @@ struct Index {
     .accessibilityText(`Battery ${this.battery.level} percent${this.battery.plugged ? ', charging' : ''}`)
   }
 
+  /**
+   * What happened to the alert just sent. Never blocks the grid: for 5 s it says it went out and that Select cancels
+   * it; an urgent alert, or one a caretaker answered, stays until it is closed.
+   */
+  @Builder
+  sentBanner() {
+    Column({ space: 8 }) {
+      Row({ space: 12 }) {
+        Image(iconFor((this.sentAlert as SentAlert).status === AlertStatus.COMING ? 'check_circle' : (this.sentAlert as SentAlert).icon))
+          .width(24)
+          .height(24)
+          .fillColor((this.sentAlert as SentAlert).status === AlertStatus.COMING ? Palette.GREEN :
+            ((this.sentAlert as SentAlert).urgent ? Palette.RED : Palette.TEXT))
+        Column({ space: 2 }) {
+          Text((this.sentAlert as SentAlert).status === AlertStatus.COMING ? 'Caretaker is on the way' :
+            `Sent: “${(this.sentAlert as SentAlert).text}”`)
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor((this.sentAlert as SentAlert).status === AlertStatus.COMING ? Palette.GREEN :
+              ((this.sentAlert as SentAlert).urgent ? Palette.RED : Palette.TEXT))
+          Text(this.bannerSub())
+            .fontSize(12)
+            .fontColor(Palette.MUTED)
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        if (this.cancelSecondsLeft() > 0) {
+          Text(`${this.cancelSecondsLeft()}s`)
+            .fontSize(13)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Palette.TEXT)
+            .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+            .backgroundColor(Palette.SURFACE_ALT)
+            .borderRadius(10)
+        }
+      }
+      .width('100%')
+      if (this.cancelSecondsLeft() > 0) {
+        Progress({ value: this.cancelSecondsLeft(), total: CANCEL_WINDOW_MS / 1000, type: ProgressType.Linear })
+          .color((this.sentAlert as SentAlert).urgent ? Palette.RED : Palette.INK)
+          .backgroundColor(Palette.SURFACE_ALT)
+          .height(4)
+          .animation({ duration: 900, curve: Curve.Linear })
+      }
+    }
+    .width('100%')
+    .padding(14)
+    .backgroundColor((this.sentAlert as SentAlert).status === AlertStatus.COMING ? Palette.GREEN_LIGHT :
+      ((this.sentAlert as SentAlert).urgent ? Palette.RED_LIGHT : Palette.SURFACE))
+    .borderRadius(14)
+    .border({ width: 1, color: (this.sentAlert as SentAlert).status === AlertStatus.COMING ? Palette.GREEN :
+      ((this.sentAlert as SentAlert).urgent ? '#FECACA' : Palette.BORDER) })
+    .transition(TransitionEffect.OPACITY.animation({ duration: 250 }))
+  }
+
+  private bannerSub(): string {
+    const a = this.sentAlert;
+    if (a === undefined) {
+      return '';
+    }
+    if (a.status === AlertStatus.COMING) {
+      return 'Someone confirmed they are coming';
+    }
+    const reached = careLinkServer.connectedCaregivers() > 0;
+    if (this.cancelSecondsLeft() > 0) {
+      return reached ? 'Caretaker notified · repeat Select to cancel' :
+        'Saved in Activity (no caretaker phone linked) · repeat Select to cancel';
+    }
+    return 'Waiting for the caretaker';
+  }
+
   /** Shown on the patient screen so whoever is in the room plugs the phone in. */
   @Builder
   batteryBanner() {
@@ -465,42 +576,6 @@ struct Index {
     .borderRadius(12)
     .border({ width: 1, color: '#FECACA' })
     .transition(TransitionEffect.OPACITY.animation({ duration: 250 }))
-  }
-
-  /** "FOCUS · <option>" readout: says in words what a select would send. */  @Builder
-  readout() {
-    Row({ space: 10 }) {
-      Image(iconFor('target'))
-        .width(18)
-        .height(18)
-        .fillColor(Palette.FAINT)
-      Text('FOCUS')
-        .fontSize(11)
-        .letterSpacing(1)
-        .fontColor(Palette.FAINT)
-      Text(`“${this.focusText()}”`)
-        .fontSize(16)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(Palette.TEXT)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .layoutWeight(1)
-      Divider()
-        .vertical(true)
-        .height(16)
-        .color(Palette.BORDER)
-      Text(this.modeText())
-        .fontSize(11)
-        .fontWeight(FontWeight.Medium)
-        .letterSpacing(0.5)
-        .fontColor(this.paused ? Palette.RED : Palette.TEXT)
-    }
-    .width('100%')
-    .height(44)
-    .padding({ left: 14, right: 14 })
-    .backgroundColor(Palette.SURFACE)
-    .borderRadius(12)
-    .border({ width: 1, color: Palette.BORDER })
   }
 
   // Tile colours stay light; focus is shown by the ring, scale, shadow and progress line.
@@ -724,44 +799,51 @@ struct Index {
         .backgroundColor(toneTint(msg.tone))
         .borderRadius(12)
 
-        Column() {
-          Image(iconFor(msg.icon))
-            .width(32)
-            .height(32)
-            .fillColor(msg.tone === 'comfort' ? Palette.TEXT : toneAccent(msg.tone))
+        // Rings expand behind the icon: the question is waiting for an answer.
+        Stack() {
+          Ripple({ tint: toneAccent(msg.tone), diameter: 72 })
+          Column() {
+            Image(iconFor(msg.icon))
+              .width(36)
+              .height(36)
+              .fillColor(msg.tone === 'comfort' ? Palette.TEXT : toneAccent(msg.tone))
+          }
+          .width(72)
+          .height(72)
+          .borderRadius(36)
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor(toneTint(msg.tone))
+          .border({ width: 2, color: toneAccent(msg.tone) })
         }
-        .width(64)
-        .height(64)
-        .borderRadius(16)
-        .justifyContent(FlexAlign.Center)
-        .backgroundColor(toneTint(msg.tone))
-        .border({ width: 1, color: Palette.BORDER })
-        .margin({ top: 20, bottom: 16 })
+        .width(72)
+        .height(72)
+        .margin({ top: 24, bottom: 22 })
 
         Text(msg.text)
           .fontSize(24)
           .fontWeight(FontWeight.Medium)
           .fontColor(Palette.TEXT)
           .textAlign(TextAlign.Center)
-        Text('Your caregiver will be notified')
-          .fontSize(13)
+        Text('Your caretaker will be notified')
+          .fontSize(14)
           .fontColor(Palette.MUTED)
-          .margin({ top: 4 })
+          .margin({ top: 6 })
       }
       .width('100%')
-      .padding(24)
+      .padding({ left: 24, right: 24, top: 16, bottom: 28 })
       .alignItems(HorizontalAlign.Center)
       .backgroundColor(Palette.SURFACE)
-      .borderRadius(16)
-      .border({ width: 1, color: Palette.BORDER })
+      .borderRadius(24)
+      .border({ width: 2, color: toneAccent(msg.tone) })
+      .shadow({ radius: 20, color: '#1F000000', offsetY: 8 })
 
-      Text('Send this alert to caregiver?')
-        .fontSize(15)
-        .fontWeight(FontWeight.Medium)
+      Text('Send this alert to caretaker?')
+        .fontSize(18)
+        .fontWeight(FontWeight.Bold)
         .fontColor(Palette.TEXT)
 
       Column({ space: 12 }) {
-        this.confirmOption('Yes, send', 'Notify caregiver', 'check', CONFIRM_SEND, Palette.GREEN, Palette.GREEN_LIGHT)
+        this.confirmOption('Yes, send', 'Notify caretaker', 'check', CONFIRM_SEND, Palette.GREEN, Palette.GREEN_LIGHT)
         this.confirmOption('No, go back', '', 'close', CONFIRM_CANCEL, Palette.TEXT, Palette.SURFACE_ALT)
       }
       .width('100%')
@@ -778,33 +860,58 @@ struct Index {
   /** Fixed bottom legend: which face gesture does what for this profile. */
   @Builder
   gestureLegend() {
-    Column({ space: 4 }) {
-      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center, alignItems: ItemAlign.Center }) {
-        ForEach(this.legend(), (b: ActionBinding) => {
-          Row({ space: 5 }) {
-            Text(gestureLabel(b.gesture).toUpperCase())
-              .fontSize(10)
-              .letterSpacing(0.8)
-              .fontColor(Palette.FAINT)
-            Text(actionLabel(b.action))
-              .fontSize(12)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(Palette.TEXT)
-          }
-          .margin({ left: 8, right: 8, top: 2, bottom: 2 })
-        }, (b: ActionBinding) => `${b.gesture}-${b.action}`)
+    Column({ space: 8 }) {
+      Row({ space: 8 }) {
+        Text('YOUR GESTURES')
+          .fontSize(11)
+          .fontWeight(FontWeight.Medium)
+          .letterSpacing(1.2)
+          .fontColor(Palette.FAINT)
+          .layoutWeight(1)
+        if (this.lastInput.length > 0) {
+          // What the last gesture did, so the person gets feedback for every movement.
+          Text(this.lastInput)
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.TEXT)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .padding({ left: 10, right: 10, top: 3, bottom: 3 })
+            .backgroundColor(Palette.SURFACE)
+            .borderRadius(10)
+            .constraintSize({ maxWidth: '70%' })
+        }
       }
       .width('100%')
 
-      if (this.lastInput.length > 0) {
-        Text(`Last · ${this.lastInput}`)
-          .fontSize(11)
-          .fontColor(Palette.MUTED)
+      Flex({ wrap: FlexWrap.Wrap }) {
+        ForEach(this.legend(), (b: ActionBinding) => {
+          Row({ space: 6 }) {
+            Text(gestureLabel(b.gesture))
+              .fontSize(12)
+              .fontColor(Palette.MUTED)
+            Image(iconFor('arrow_forward'))
+              .width(12)
+              .height(12)
+              .fillColor(Palette.FAINT)
+            Text(actionLabel(b.action))
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Palette.TEXT)
+          }
+          .padding({ left: 10, right: 10, top: 7, bottom: 7 })
+          .backgroundColor(Palette.SURFACE)
+          .borderRadius(10)
+          .border({ width: 1, color: Palette.BORDER })
+          .margin({ right: 6, bottom: 6 })
+        }, (b: ActionBinding) => `${b.gesture}-${b.action}`)
       }
+      .width('100%')
     }
     .width('100%')
-    .padding({ left: 12, right: 12, top: 10, bottom: 18 })
-    .backgroundColor(Palette.SURFACE)
+    .alignItems(HorizontalAlign.Start)
+    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+    .backgroundColor(Palette.SURFACE_ALT)
     .border({ width: { top: 1 }, color: Palette.BORDER })
   }
 
@@ -816,13 +923,15 @@ struct Index {
         if (this.batteryLow()) {
           this.batteryBanner()
         }
-        this.readout()
+        if (this.bannerShown()) {
+          this.sentBanner()
+        }
         if (this.confirming !== undefined) {
           this.confirmView(this.confirming)
         } else {
           this.grid()
         }
-        // Simulation buttons only when enabled in caregiver settings (off by default), never on their own.
+        // Simulation buttons only when enabled in caretaker settings (off by default), never on their own.
         if (this.showMock) {
           MockPanel({ gestures: enabledGesturesOf(this.profile) })
         }
@@ -838,7 +947,8 @@ struct Index {
     .backgroundColor(Palette.BG)
     .onTouch((e: TouchEvent) => {
       if (e.type === TouchType.Down) {
-        this.wake(); // a caregiver touching the phone counts as use
+        this.wake(); // a caretaker touching the phone counts as use
+        this.paused = false; // ...and it also ends a Pause, so nobody can get stuck
       }
     })
   }

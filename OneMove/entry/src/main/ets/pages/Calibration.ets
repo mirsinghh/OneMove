@@ -9,7 +9,8 @@ import { profileService } from '../services/ProfileService';
 import { CalibrationProfile, GestureConfig, UserProfile } from '../models/Models';
 import { gestureLabel, Palette } from '../components/Labels';
 import { gestureDef } from '../models/GestureLibrary';
-import { AppButton, SectionLabel } from '../components/Ui';
+import { AppButton } from '../components/Ui';
+import { iconFor } from '../components/Icons';
 
 const DOMAIN = 0x4D41;
 const TAG = 'Calibration';
@@ -74,6 +75,12 @@ interface ResultArgs {
 }
 
 interface TextCardArgs {
+  title: string;
+  body: string;
+}
+
+interface IntroPointArgs {
+  n: string;
   title: string;
   body: string;
 }
@@ -618,6 +625,16 @@ struct Calibration {
     this.phase = 'done';
   }
 
+  private confirmDefaults(): void {
+    this.getUIContext().showAlertDialog({
+      title: 'Use engine defaults?',
+      message: `The saved calibration of ${this.profile.name} is removed and the standard thresholds are used.`,
+      autoCancel: true,
+      primaryButton: { value: 'Cancel', action: () => {} },
+      secondaryButton: { value: 'Remove calibration', fontColor: Palette.RED, action: () => this.resetToDefaults() }
+    });
+  }
+
   private resetToDefaults(): void {
     profileService.clearCalibration(this.profile.id);
     this.setMessage('info', 'Saved calibration removed. The engine defaults will be used.');
@@ -848,25 +865,62 @@ struct Calibration {
   }
 
   @Builder
+  introPoint(a: IntroPointArgs) {
+    Row({ space: 12 }) {
+      Text(a.n)
+        .fontSize(14)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#FFFFFF')
+        .textAlign(TextAlign.Center)
+        .width(28)
+        .height(28)
+        .borderRadius(14)
+        .backgroundColor(Palette.INK)
+      Column({ space: 2 }) {
+        Text(a.title)
+          .fontSize(16)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Palette.TEXT)
+        Text(a.body)
+          .fontSize(14)
+          .fontColor(Palette.MUTED)
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
+  }
+
+  @Builder
   introSection() {
-    this.textCard({
-      title: 'HOW IT WORKS',
-      body: 'The app learns this person\'s own movements, so it can tell a real command from everyday movement. ' +
-        'First the person sits still (the app records it by itself). Then each gesture is made three times, at three ' +
-        'levels of the person\'s own movement: the maximum (100%), about two thirds (65%) and about a third (35%). ' +
-        'A gauge on screen shows how far to go, and the movement is recorded by itself once it is held at the right ' +
-        'level. Gestures that cannot be told apart from rest are switched off instead of guessed.'
-    })
-    this.textCard({
-      title: 'BEFORE YOU START',
-      body: 'Hold or prop the phone steady, about 40 cm from the face, with the face centred in the preview. ' +
-        'Light on the face, not behind it. A comfortable seated position. The person does everything alone: no ' +
-        'one needs to tap anything.'
-    })
-    this.textCard({
-      title: `${this.steps.length} STEPS · ABOUT ${this.estimatedMinutes()} MIN`,
-      body: this.stepNames()
-    })
+    // Three short ideas instead of three paragraphs.
+    Column({ space: 14 }) {
+      this.introPoint({ n: '1', title: 'Sit still', body: 'The app records rest by itself.' })
+      this.introPoint({
+        n: '2', title: 'Three levels per gesture', body: 'Maximum (100%), then about 65% and 35% of your own movement.'
+      })
+      this.introPoint({ n: '3', title: 'Hold it', body: 'It is recorded by itself when the gauge turns green.' })
+    }
+    .alignItems(HorizontalAlign.Start)
+    .width('100%')
+    .padding(16)
+    .backgroundColor(Palette.SURFACE)
+    .borderRadius(20)
+
+    Row({ space: 8 }) {
+      Image(iconFor('info'))
+        .width(16)
+        .height(16)
+        .fillColor(Palette.BLUE)
+      Text(`Phone steady, 40 cm away, light on the face. ${this.steps.length} steps · about ` +
+        `${this.estimatedMinutes()} min.`)
+        .fontSize(13)
+        .fontColor(Palette.MUTED)
+        .layoutWeight(1)
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
     this.faceChip()
     AppButton({
       label: this.faceFound ? 'Start calibration' : 'Waiting for a face…', kind: 'primary', active: this.faceFound,
@@ -944,19 +998,25 @@ struct Calibration {
         .width('100%')
     }
 
+    // One main action, the rest quiet.
     if (!this.isRest()) {
       AppButton({
-        label: 'Record now', kind: 'secondary', active: this.faceFound && this.sub === 'hold' && !this.advancing,
+        label: 'Record now', kind: 'primary', active: this.faceFound && this.sub === 'hold' && !this.advancing,
         onTap: () => this.captureNow()
       })
     }
-    if (this.captures > 0 && !this.advancing) {
-      AppButton({ label: 'Redo this step', kind: 'secondary', onTap: () => this.redoStep() })
+    Row({ space: 8 }) {
+      if (this.captures > 0 && !this.advancing) {
+        AppButton({ label: 'Redo this step', kind: 'secondary', onTap: () => this.redoStep() })
+          .layoutWeight(1)
+      }
+      AppButton({
+        label: this.stepIndex + 1 < this.steps.length ? 'Skip this step' : 'Finish now', kind: 'ghost',
+        onTap: () => this.skipStep()
+      })
+        .layoutWeight(1)
     }
-    AppButton({
-      label: this.stepIndex + 1 < this.steps.length ? 'Skip this step' : 'Finish now', kind: 'secondary',
-      onTap: () => this.skipStep()
-    })
+    .width('100%')
   }
 
   @Builder
@@ -968,7 +1028,7 @@ struct Calibration {
     ForEach(this.results, (r: ResultRow) => {
       this.resultCard({ row: r })
     }, (r: ResultRow) => `${r.gesture}-${r.kind}`)
-    Text('Next: try the gestures in Caregiver → Camera diagnostics, or use the patient screen. ' +
+    Text('Next: try the gestures in Caretaker → Camera diagnostics, or use the patient screen. ' +
       'You can calibrate again at any time; the new result replaces this one.')
       .fontSize(14)
       .fontColor(Palette.MUTED)
@@ -1015,13 +1075,19 @@ struct Calibration {
             .width('100%')
         }
 
-        SectionLabel({ text: 'OTHER' })
-        AppButton({
-          label: 'Use engine defaults (remove saved calibration)', kind: 'secondary',
-          onTap: () => this.resetToDefaults()
-        })
-        AppButton({ label: 'Back', kind: this.phase === 'done' ? 'primary' : 'secondary',
-          onTap: () => this.getUIContext().getRouter().back() })
+        if (this.phase === 'done') {
+          // Finished: one clear way out.
+          AppButton({ label: 'Done', kind: 'primary', onTap: () => this.getUIContext().getRouter().back() })
+        } else {
+          // Leaving or resetting are not the main thing here: a quiet Back, and a red text link for the reset.
+          Row({ space: 8 }) {
+            AppButton({ label: 'Back', kind: 'ghost', onTap: () => this.getUIContext().getRouter().back() })
+              .layoutWeight(1)
+            AppButton({ label: 'Use engine defaults', kind: 'ghostDanger', onTap: () => this.confirmDefaults() })
+              .layoutWeight(1)
+          }
+          .width('100%')
+        }
 
         Text('This adjusts thresholds to what the person can do. It is not a medical assessment.')
           .fontSize(12)

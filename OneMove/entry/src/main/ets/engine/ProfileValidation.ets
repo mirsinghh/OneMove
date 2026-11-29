@@ -14,7 +14,7 @@ function bound(profile: UserProfile, action: string): ActionBinding[] {
 
 /**
  * Checks that a profile is usable hands-free. Errors block saving: the person would be stuck (nothing selects,
- * or direct navigation without a way to move). Warnings and infos only inform the caregiver.
+ * or direct navigation without a way to move). Warnings and infos only inform the caretaker.
  * `calibrated` says whether this profile already has a saved calibration.
  */
 export function validateProfile(profile: UserProfile, calibrated: boolean): ProfileIssue[] {
@@ -30,7 +30,7 @@ export function validateProfile(profile: UserProfile, calibrated: boolean): Prof
     if (bound(profile, Actions.NEXT_ELEMENT).length === 0 || bound(profile, Actions.PREVIOUS_ELEMENT).length === 0) {
       issues.push({
         level: 'error',
-        text: 'Direct navigation needs a gesture for "Next" and another for "Previous". ' +
+        text: 'Direct navigation needs a gesture for "Move right" and another for "Move left". ' +
           'With a single gesture, use Scanning mode.'
       });
     }
@@ -47,6 +47,12 @@ export function validateProfile(profile: UserProfile, calibrated: boolean): Prof
       level: 'info',
       text: 'Only one of "Move up" / "Move down" is bound. Bind both so the person can go back the way they came ' +
         '(the grid wraps around, but that takes more movements).'
+    });
+  }
+  if (bound(profile, Actions.PAUSE_RECOGNITION).length > 0 && bound(profile, Actions.RESUME_RECOGNITION).length === 0) {
+    issues.push({
+      level: 'error',
+      text: 'A gesture pauses the app but none resumes it: the person could stay paused. Bind a gesture to "Resume".'
     });
   }
   selects.forEach((b: ActionBinding) => {

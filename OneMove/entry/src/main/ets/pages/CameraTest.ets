@@ -105,7 +105,7 @@ function clamp01(v: number): number {
 }
 
 /**
- * Camera diagnostics: a live view of what the engine sees, for the caregiver or developer. Shows the frame rate,
+ * Camera diagnostics: a live view of what the engine sees, for the caretaker or developer. Shows the frame rate,
  * the face measurements and, for EVERY gesture the engine supports, the current signal against its trigger
  * threshold and state. Camera images are processed on the device and never stored.
  */

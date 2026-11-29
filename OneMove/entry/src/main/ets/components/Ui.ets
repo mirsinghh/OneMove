@@ -20,7 +20,10 @@ export struct SectionLabel {
   }
 }
 
-/** kind: 'primary' (blue), 'secondary' (white with border), 'danger' (red). */
+/**
+ * kind, from most to least prominent: 'primary' (blue), 'danger' (red), 'secondary' (white with border),
+ * 'ghost' (text only, muted: back / skip) and 'ghostDanger' (text only, red: destructive but not the main action).
+ */
 @Component
 export struct AppButton {
   @Prop label: string = '';
@@ -28,15 +31,30 @@ export struct AppButton {
   @Prop active: boolean = true;
   onTap: () => void = () => {};
 
+  private isGhost(): boolean {
+    return this.kind === 'ghost' || this.kind === 'ghostDanger';
+  }
+
+  private textColor(): string {
+    if (this.kind === 'ghost') {
+      return Palette.MUTED;
+    }
+    if (this.kind === 'ghostDanger') {
+      return Palette.RED;
+    }
+    return this.kind === 'secondary' ? Palette.TEXT : '#FFFFFF';
+  }
+
   build() {
     Text(this.label)
-      .fontSize(this.kind === 'secondary' ? 16 : 17)
-      .fontWeight(this.kind === 'secondary' ? FontWeight.Medium : FontWeight.Bold)
-      .fontColor(this.kind === 'secondary' ? Palette.TEXT : '#FFFFFF')
+      .fontSize(this.isGhost() ? 15 : (this.kind === 'secondary' ? 16 : 17))
+      .fontWeight(this.kind === 'primary' || this.kind === 'danger' ? FontWeight.Bold : FontWeight.Medium)
+      .fontColor(this.textColor())
       .textAlign(TextAlign.Center)
       .width('100%')
-      .height(this.kind === 'secondary' ? 52 : 56)
-      .backgroundColor(this.kind === 'primary' ? Palette.BLUE : (this.kind === 'danger' ? Palette.RED : Palette.SURFACE))
+      .height(this.isGhost() ? 44 : (this.kind === 'secondary' ? 52 : 56))
+      .backgroundColor(this.kind === 'primary' ? Palette.BLUE : (this.kind === 'danger' ? Palette.RED :
+        (this.isGhost() ? Color.Transparent : Palette.SURFACE)))
       .borderRadius(18)
       .border({ width: this.kind === 'secondary' ? 1 : 0, color: Palette.BORDER })
       .opacity(this.active ? 1 : 0.4)

@@ -1,7 +1,7 @@
 import { ActionBinding, UserProfile } from '../models/Models';
 import { profileService } from '../services/ProfileService';
 import { SIMULATION_PROFILE_ID } from '../models/Defaults';
-import { actionLabel, gestureLabel, modeLabel, Palette } from '../components/Labels';
+import { actionLabel, gestureLabel, initials, modeLabel, Palette } from '../components/Labels';
 import { iconFor } from '../components/Icons';
 import { careLinkServer } from '../services/CareLinkServer';
 import { CARELINK_PORT } from '../services/CareLinkProtocol';
@@ -11,14 +11,15 @@ import { batteryMonitor } from '../services/BatteryMonitor';
 import { pushRelay, RelayResult } from '../services/PushRelay';
 import { FormField } from '../components/FieldStyle';
 
-/** Caregiver mode (touch): choose the active profile and app settings. */
+/** Caretaker mode (touch): choose the active profile and app settings. */
 @Entry
 @Component
-struct Caregiver {
+struct Caretaker {
   @State activeId: string = profileService.active().id;
   @State showMock: boolean = profileService.isMockPanelVisible();
   @State simulationProfileOn: boolean = profileService.isEnabled(SIMULATION_PROFILE_ID);
   @State profiles: UserProfile[] = profileService.profiles();
+  @State hasDeleted: boolean = profileService.hasDeletedDefaults();
   @State calibrated: boolean = profileService.getCalibration(profileService.active().id).length > 0;
   @State activeAlertText: string = '';
   @State lastAlertText: string = '';
@@ -53,6 +54,7 @@ struct Caregiver {
   onPageShow(): void {
     this.refreshActivity();
     this.profiles = profileService.profiles();
+    this.hasDeleted = profileService.hasDeletedDefaults();
     if (profileService.find(this.activeId) === undefined) {
       this.activeId = profileService.active().id;
     }
@@ -78,7 +80,8 @@ struct Caregiver {
       });
   }
 
-  private activate(p: UserProfile): void {    profileService.setActive(p.id);
+  private activate(p: UserProfile): void {
+    profileService.setActive(p.id);
     this.activeId = p.id;
     this.calibrated = profileService.getCalibration(p.id).length > 0;
   }
@@ -104,8 +107,8 @@ struct Caregiver {
 
   @Builder
   avatar(name: string, size: number) {
-    Text(name.length > 0 ? name.charAt(0).toUpperCase() : '?')
-      .fontSize(size * 0.42)
+    Text(initials(name))
+      .fontSize(size * 0.38)
       .fontWeight(FontWeight.Medium)
       .fontColor(Palette.TEXT)
       .textAlign(TextAlign.Center)
@@ -355,7 +358,7 @@ struct Caregiver {
               .fontSize(28)
               .fontWeight(FontWeight.Medium)
               .fontColor(Palette.TEXT)
-            Text('Profiles, caregiver link and diagnostics')
+            Text('Profiles, caretaker link and diagnostics')
               .fontSize(14)
               .fontColor(Palette.MUTED)
           }
@@ -417,10 +420,28 @@ struct Caregiver {
             url: 'pages/ProfileEditor', params: { mode: 'new', id: '' }
           }))
 
+          if (this.hasDeleted) {
+            Row({ space: 8 }) {
+              Image(iconFor('person'))
+                .width(18)
+                .height(18)
+                .fillColor(Palette.MUTED)
+              Text('Restore default profiles')
+                .fontSize(14)
+                .fontColor(Palette.MUTED)
+            }
+            .padding({ top: 4, bottom: 8 })
+            .onClick(() => {
+              profileService.restoreDefaultProfiles();
+              this.profiles = profileService.profiles();
+              this.hasDeleted = profileService.hasDeletedDefaults();
+            })
+          }
+
           // CareLink
-          this.sectionTitle('CAREGIVER LINK')
+          this.sectionTitle('CARETAKER LINK')
           Column({ space: 12 }) {
-            Text('A caregiver can follow alerts live from their own phone on the same Wi-Fi.')
+            Text('A caretaker can follow alerts live from their own phone on the same Wi-Fi.')
               .fontSize(13)
               .fontColor(Palette.MUTED)
             Column({ space: 4 }) {
@@ -472,7 +493,7 @@ struct Caregiver {
           // Huawei Push
           this.sectionTitle('PUSH NOTIFICATIONS')
           Column({ space: 12 }) {
-            Text('Alerts and low battery reach paired caregiver phones through Huawei Push, even with OneMove ' +
+            Text('Alerts and low battery reach paired caretaker phones through Huawei Push, even with OneMove ' +
               'closed, the phone locked or away from this Wi-Fi.')
               .fontSize(13)
               .fontColor(Palette.MUTED)
@@ -495,8 +516,8 @@ struct Caregiver {
             Row({ space: 6 }) {
               Circle({ width: 6, height: 6 })
                 .fill(this.pushPhones > 0 ? Palette.GREEN : Palette.FAINT)
-              Text(this.pushPhones === 1 ? '1 caregiver phone registered' :
-                `${this.pushPhones} caregiver phones registered`)
+              Text(this.pushPhones === 1 ? '1 caretaker phone registered' :
+                `${this.pushPhones} caretaker phones registered`)
                 .fontSize(13)
                 .fontColor(this.pushPhones > 0 ? Palette.GREEN : Palette.MUTED)
                 .layoutWeight(1)
@@ -514,7 +535,7 @@ struct Caregiver {
             }
             .width('100%')
             if (this.pushPhones === 0) {
-              Text('A caregiver phone registers itself when it connects as a monitor (Caregiver link above).')
+              Text('A caretaker phone registers itself when it connects as a monitor (Caretaker link above).')
                 .fontSize(12)
                 .fontColor(Palette.FAINT)
             }
@@ -545,7 +566,8 @@ struct Caregiver {
           .borderRadius(16)
           .border({ width: 1, color: Palette.BORDER })
 
-          // Diagnostics          this.sectionTitle('DIAGNOSTICS')
+          // Diagnostics
+          this.sectionTitle('DIAGNOSTICS')
           Column() {
             Row({ space: 12 }) {
               Image(iconFor('bolt'))
@@ -565,9 +587,14 @@ struct Caregiver {
                 .backgroundColor(batteryMonitor.isLow() ? Palette.RED_LIGHT :
                   (batteryMonitor.state.plugged ? Palette.GREEN_LIGHT : Palette.SURFACE_ALT))
                 .borderRadius(6)
+              Image(iconFor('chevron_right'))
+                .width(18)
+                .height(18)
+                .fillColor(Palette.FAINT)
             }
             .width('100%')
             .padding({ left: 16, right: 12, top: 14, bottom: 14 })
+            .onClick(() => this.getUIContext().getRouter().pushUrl({ url: 'pages/BatteryDetail' }))
             Divider().color(Palette.BORDER)
             this.diagRow('target', 'Calibration', this.calibrated ? 'Calibrated' : 'Not calibrated', this.calibrated,
               () => this.getUIContext().getRouter().pushUrl({ url: 'pages/Calibration' }))
@@ -633,7 +660,7 @@ struct Caregiver {
           .border({ width: 1, color: Palette.BORDER })
           .clip(true)
 
-          // What this phone is for (patient / caregiver), with one clear way to change it.
+          // What this phone is for (patient / caretaker), with one clear way to change it.
           this.sectionTitle('THIS PHONE')
           Row({ space: 12 }) {
             Column() {

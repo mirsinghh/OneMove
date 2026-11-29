@@ -2,7 +2,7 @@ import { Gestures } from './Models';
 
 /**
  * Gesture library: the single, defined catalogue of gestures OneMove knows about.
- * Labels, the calibration screen, the caregiver profile editor and the engine bridge all read from here, so a
+ * Labels, the calibration screen, the caretaker profile editor and the engine bridge all read from here, so a
  * gesture is described once. The native engine (cpp/gestures/gesture_tracker.h) must implement every entry
  * whose `engine` is 'available'; the others are declared so profiles and docs can already refer to them.
  *
@@ -21,7 +21,7 @@ export interface GestureDef {
   id: string;
   group: GestureGroup;
   label: string;
-  /** What the caregiver tells the person to do (shown while calibrating). */
+  /** What the caretaker tells the person to do (shown while calibrating). */
   instruction: string;
   /** Who this gesture is usually practical for (not a diagnosis). */
   suitedFor: string;

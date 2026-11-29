@@ -10,6 +10,7 @@ const STORE = 'onemove';
 const KEY_ACTIVE = 'activeProfileId';
 const KEY_SHOW_MOCK = 'showMockPanel';
 const KEY_ENABLED = 'profileEnabledOverrides';
+const KEY_DELETED = 'deletedDefaultProfiles';
 const KEY_ROLE = 'deviceRole';
 const KEY_PAIR_CODE = 'pairingCode';
 const KEY_TARGET_HOST = 'caregiverTargetHost';
@@ -37,9 +38,11 @@ export class ProfileService {
   private calibrationFiles: JsonFileStore = new JsonFileStore();
   private activeId: string = DEFAULT_PROFILES[0].id;
   private showMock: boolean = false;
-  /** Built-in profiles the caregiver switched on/off in Settings (id -> enabled); the rest follow `enabledByDefault`. */
+  /** Built-in profiles the caretaker switched on/off in Settings (id -> enabled); the rest follow `enabledByDefault`. */
   private enabledOverrides: Map<string, boolean> = new Map<string, boolean>();
-  /** Every profile saved on this device: edited built-ins (same id) and caregiver-created ones. */
+  /** Built-in profiles the caretaker deleted (they stay hidden until "Restore default profiles"). */
+  private deletedDefaults: Set<string> = new Set<string>();
+  /** Every profile saved on this device: edited built-ins (same id) and caretaker-created ones. */
   private saved: UserProfile[] = [];
   private role: DeviceRole = 'patient';
   /** False until someone picks what this phone is for (first launch shows the role screen). */
@@ -59,6 +62,7 @@ export class ProfileService {
       this.activeId = this.store.getSync(KEY_ACTIVE, DEFAULT_PROFILES[0].id) as string;
       this.showMock = this.store.getSync(KEY_SHOW_MOCK, false) as boolean;
       this.loadEnabledOverrides();
+      this.loadDeletedDefaults();
       this.role = (this.store.getSync(KEY_ROLE, 'patient') as string) === 'caregiver' ? 'caregiver' : 'patient';
       this.roleChosen = this.store.hasSync(KEY_ROLE);
       this.pairingCode = this.store.getSync(KEY_PAIR_CODE, '') as string;
@@ -84,6 +88,17 @@ export class ProfileService {
     // The remembered active profile may now be disabled (e.g. Anna on an install that predates the switch).
     if (this.find(this.activeId) === undefined) {
       this.setActive(this.profiles()[0].id);
+    }
+  }
+
+  private loadDeletedDefaults(): void {
+    try {
+      const raw = this.store?.getSync(KEY_DELETED, '') as string;
+      if (typeof raw === 'string' && raw.length > 0) {
+        (JSON.parse(raw) as string[]).forEach((id: string) => this.deletedDefaults.add(id));
+      }
+    } catch (e) {
+      hilog.error(0x4D41, 'ProfileService', 'bad deleted-profiles list');
     }
   }
 
@@ -152,13 +167,13 @@ export class ProfileService {
 
   /** Every profile, including the disabled ones (only Settings needs this). */
   allProfiles(): UserProfile[] {
-    const builtIn = DEFAULT_PROFILES.map((d: UserProfile) =>
+    const builtIn = DEFAULT_PROFILES.filter((d: UserProfile) => !this.deletedDefaults.has(d.id)).map((d: UserProfile) =>
       this.saved.find((s: UserProfile) => s.id === d.id) ?? d);
     const created = this.saved.filter((s: UserProfile) => !this.isBuiltIn(s.id));
     return builtIn.concat(created);
   }
 
-  /** Created profiles are always enabled; a built-in one follows the caregiver's choice, else its `enabledByDefault`. */
+  /** Created profiles are always enabled; a built-in one follows the caretaker's choice, else its `enabledByDefault`. */
   isEnabled(id: string): boolean {
     const choice = this.enabledOverrides.get(id);
     if (choice !== undefined) {
@@ -195,7 +210,7 @@ export class ProfileService {
     return DEFAULT_PROFILES.some((p: UserProfile) => p.id === id);
   }
 
-  /** Created by a caregiver on this device (can be deleted). */
+  /** Created by a caretaker on this device (can be deleted). */
   isCustom(id: string): boolean {
     return !this.isBuiltIn(id) && this.saved.some((p: UserProfile) => p.id === id);
   }
@@ -268,7 +283,46 @@ export class ProfileService {
     return this.saveProfile(profile);
   }
 
-  /** Deletes a caregiver-created profile and its calibration. Built-in templates cannot be deleted. */
+  /** Any profile can be deleted as long as at least one other enabled profile remains. */
+  canDelete(id: string): boolean {
+    const exists = this.profiles().some((p: UserProfile) => p.id === id);
+    return exists && this.profiles().filter((p: UserProfile) => p.id !== id).length > 0;
+  }
+
+  /**
+   * Deletes a profile and its calibration. A caretaker-created profile is removed for good; a built-in one is hidden
+   * (see restoreDefaultProfiles). Returns false if it is the last profile.
+   */
+  deleteProfile(id: string): boolean {
+    if (!this.canDelete(id)) {
+      return false;
+    }
+    if (this.isBuiltIn(id)) {
+      this.profileFiles.remove(id);
+      this.saved = this.saved.filter((p: UserProfile) => p.id !== id);
+      this.clearCalibration(id);
+      this.deletedDefaults.add(id);
+      this.save(KEY_DELETED, JSON.stringify(Array.from(this.deletedDefaults)));
+      if (this.activeId === id) {
+        this.setActive(this.profiles()[0].id);
+      }
+      return true;
+    }
+    this.deleteCustom(id);
+    return true;
+  }
+
+  hasDeletedDefaults(): boolean {
+    return this.deletedDefaults.size > 0;
+  }
+
+  /** Brings back every built-in profile that was deleted (their calibrations are gone, they start uncalibrated). */
+  restoreDefaultProfiles(): void {
+    this.deletedDefaults.clear();
+    this.save(KEY_DELETED, '[]');
+  }
+
+  /** Deletes a caretaker-created profile and its calibration. Built-in templates cannot be deleted. */
   deleteCustom(id: string): void {
     if (!this.isCustom(id)) {
       return;
@@ -277,7 +331,7 @@ export class ProfileService {
     this.saved = this.saved.filter((p: UserProfile) => p.id !== id);
     this.clearCalibration(id);
     if (this.activeId === id) {
-      this.setActive(DEFAULT_PROFILES[0].id);
+      this.setActive(this.profiles()[0].id);
     }
   }
 
@@ -336,7 +390,7 @@ export class ProfileService {
     this.save(KEY_ROLE, role);
   }
 
-  /** 4-digit code the caregiver must enter to connect to this (patient) device. */
+  /** 4-digit code the caretaker must enter to connect to this (patient) device. */
   getPairingCode(): string {
     return this.pairingCode;
   }
@@ -358,7 +412,7 @@ export class ProfileService {
 
   // ---- Push notifications (patient device) ----
 
-  /** Push tokens of caregiver phones that paired over CareLink (newest first, max 5). */
+  /** Push tokens of caretaker phones that paired over CareLink (newest first, max 5). */
   getPushTokens(): string[] {
     return this.pushTokens.slice();
   }

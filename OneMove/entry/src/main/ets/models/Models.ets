@@ -98,7 +98,7 @@ export interface UserProfile {
   schemaVersion: number;
   id: string;
   name: string;
-  /** Short caregiver-facing description of the starting template. Not a diagnosis record. */
+  /** Short caretaker-facing description of the starting template. Not a diagnosis record. */
   template: string;
   calibration: CalibrationProfile;
   bindings: ActionBinding[];
@@ -107,16 +107,16 @@ export interface UserProfile {
   layoutSide: LayoutSide;
   /** VoluntaryFilters.*; absent = 'normal'. */
   voluntaryFilter?: string;
-  /** Who this profile is for. Optional, entered by the caregiver, stored only on this device. */
+  /** Who this profile is for. Optional, entered by the caretaker, stored only on this device. */
   patient?: PatientInfo;
   /** Last time the profile was saved (ms). Absent on built-in templates that were never edited. */
   updatedAt?: number;
-  /** Built-in profiles only: false = disabled until the caregiver enables it in Settings. Absent = enabled. */
+  /** Built-in profiles only: false = disabled until the caretaker enables it in Settings. Absent = enabled. */
   enabledByDefault?: boolean;
 }
 
 /**
- * Personal details the caregiver may add so whoever looks after the person has the context at hand.
+ * Personal details the caretaker may add so whoever looks after the person has the context at hand.
  * All fields are optional free text. Stored only on the device (never sent, not even over CareLink).
  * The "facial reference" of the person is their calibration (numeric thresholds), never a photo.
  */

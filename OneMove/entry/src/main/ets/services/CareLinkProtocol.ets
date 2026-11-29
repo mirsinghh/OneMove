@@ -1,16 +1,16 @@
 import { util } from '@kit.ArkTS';
 
 /**
- * CareLink: local-network link between the patient's device (TCP server) and a caregiver's
+ * CareLink: local-network link between the patient's device (TCP server) and a caretaker's
  * device (TCP client). No cloud, no server: newline-delimited JSON over the LAN.
  *
- * patient -> caregiver: hello, status (heartbeat, includes battery), alert, alert_update
- * caregiver -> patient: hello (with pairing code and push token), push_token, ack
+ * patient -> caretaker: hello, status (heartbeat, includes battery), alert, alert_update
+ * caretaker -> patient: hello (with pairing code and push token), push_token, ack
  */
 export const CARELINK_PORT: number = 47800;
 export const CARELINK_VERSION: number = 1;
 export const HEARTBEAT_MS: number = 5000;
-/** The caregiver treats the link as stale after this long without any message. */
+/** The caretaker treats the link as stale after this long without any message. */
 export const STALE_AFTER_MS: number = 15000;
 
 export class LinkType {
@@ -39,7 +39,7 @@ export class LinkMessage {
   // hello
   code?: string;
   role?: string;
-  pushToken?: string; // caregiver -> patient: Huawei Push token, so alerts reach it with the app closed
+  pushToken?: string; // caretaker -> patient: Huawei Push token, so alerts reach it with the app closed
   // status
   profile?: string;
   tracking?: boolean;

@@ -48,7 +48,7 @@ export class ActionMapper {
     return binding.action;
   }
 
-  /** Gestures the profile actually uses (for the Mock panel and the caregiver summary). */
+  /** Gestures the profile actually uses (for the Mock panel and the caretaker summary). */
   enabledGestures(): string[] {
     return enabledGesturesOf(this.profile);
   }

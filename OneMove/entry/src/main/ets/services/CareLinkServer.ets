@@ -26,7 +26,7 @@ export type AckListener = (alertId: string, status: string) => void;
 export type ClientsListener = (count: number) => void;
 
 /**
- * Runs on the patient's device. Caregivers connect over the local network, prove they know the
+ * Runs on the patient's device. Caretakers connect over the local network, prove they know the
  * pairing code, then receive alerts in real time and a status heartbeat every few seconds.
  */
 export class CareLinkServer {
@@ -48,7 +48,7 @@ export class CareLinkServer {
       this.lastActivityTs = e.timestampMs;
     });
     gestureBus.onTracking(() => this.broadcastStatus());
-    batteryMonitor.onChange(() => this.broadcastStatus()); // caregivers learn about low battery at once
+    batteryMonitor.onChange(() => this.broadcastStatus()); // caretakers learn about low battery at once
 
     try {
       this.server = socket.constructTCPSocketServerInstance();
@@ -100,7 +100,7 @@ export class CareLinkServer {
     m.profile = profileService.active().name;
     m.status = AlertStatus.SENT;
     this.broadcast(m);
-    // Also through Huawei Push: reaches caregivers whose app is closed or phone locked, or who are away.
+    // Also through Huawei Push: reaches caretakers whose app is closed or phone locked, or who are away.
     const now = new Date();
     const hhmm = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
     pushRelay.notify(`${m.profile}: ${msg.text}`, `${msg.urgent ? 'Urgent alert' : 'Alert'} · ${hhmm}`, msg.urgent);
@@ -171,7 +171,7 @@ export class CareLinkServer {
       }
       client.authorized = true;
       if (m.pushToken !== undefined) {
-        profileService.addPushToken(m.pushToken); // remembered after the caregiver disconnects
+        profileService.addPushToken(m.pushToken); // remembered after the caretaker disconnects
       }
       const hello = newMessage(LinkType.HELLO);
       hello.role = 'patient';
@@ -182,7 +182,7 @@ export class CareLinkServer {
           this.drop(client);
         });
       this.notifyClients();
-      hilog.info(0x4D41, TAG, 'caregiver paired');
+      hilog.info(0x4D41, TAG, 'caretaker paired');
       return;
     }
     if (!client.authorized) {
@@ -196,7 +196,7 @@ export class CareLinkServer {
       const alertId = m.alertId;
       const status = m.status;
       this.ackListeners.slice().forEach((l: AckListener) => l(alertId, status));
-      // Let every caregiver know someone is on the way.
+      // Let every caretaker know someone is on the way.
       const update = newMessage(LinkType.ALERT_UPDATE);
       update.alertId = alertId;
       update.status = status;

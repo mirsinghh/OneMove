@@ -4,7 +4,8 @@ import {
   ActionBinding, Actions, GestureConfig, LayoutSide, NavigationModes, PatientInfo, SCHEMA_VERSION, UserProfile,
   VoluntaryFilters
 } from '../models/Models';
-import { actionLabel, gestureLabel, Palette } from '../components/Labels';
+import { actionHelp, actionLabel, gestureLabel, Palette } from '../components/Labels';
+import { iconFor } from '../components/Icons';
 import { profileService } from '../services/ProfileService';
 import { FormField } from '../components/FieldStyle';
 
@@ -30,7 +31,7 @@ function formatDate(ms: number): string {
 }
 
 /**
- * Caregiver editor for one person's profile: who the person is, which gesture triggers which action, how the
+ * Caretaker editor for one person's profile: who the person is, which gesture triggers which action, how the
  * grid is navigated and where it sits on screen, and their facial reference (calibration).
  * Any profile can be edited; built-in templates keep a "Reset" to their original settings.
  * A profile that would leave the person stuck (nothing selects) cannot be saved.
@@ -229,12 +230,15 @@ struct ProfileEditor {
   private deleteProfile(): void {
     this.getUIContext().showAlertDialog({
       title: `Delete ${this.name.trim().length > 0 ? this.name.trim() : 'this profile'}?`,
-      message: 'The profile and its calibration are removed from this device. This cannot be undone.',
+      message: profileService.isBuiltIn(this.profileId) ?
+        'The profile and its calibration are removed. You can bring the default profiles back later in Settings > ' +
+          'Restore default profiles.' :
+        'The profile and its calibration are removed from this device. This cannot be undone.',
       autoCancel: true,
       primaryButton: { value: 'Cancel', action: () => {} },
       secondaryButton: {
         value: 'Delete', fontColor: Palette.RED, action: () => {
-          profileService.deleteCustom(this.profileId);
+          profileService.deleteProfile(this.profileId);
           this.close();
         }
       }
@@ -292,14 +296,17 @@ struct ProfileEditor {
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
-        Toggle({ type: ToggleType.Switch, isOn: b.enabled })
-          .selectedColor(Palette.BLUE)
-          .onChange((on: boolean) => this.setEnabled(b.gesture, on))
-        Text('Remove')
-          .fontSize(14)
-          .fontColor(Palette.RED)
-          .padding(6)
-          .onClick(() => this.remove(b.gesture))
+        // Turning a gesture off keeps it in the profile but the app ignores it; removing it deletes it (button below).
+        Column({ space: 2 }) {
+          Toggle({ type: ToggleType.Switch, isOn: b.enabled })
+            .selectedColor(Palette.BLUE)
+            .onChange((on: boolean) => this.setEnabled(b.gesture, on))
+          Text(b.enabled ? 'In use' : 'Off')
+            .fontSize(11)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(b.enabled ? Palette.GREEN : Palette.MUTED)
+        }
+        .alignItems(HorizontalAlign.Center)
       }
       .width('100%')
       Text('Does')
@@ -309,6 +316,33 @@ struct ProfileEditor {
         ForEach(ACTIONS, (a: string) => {
           EditorChip({ label: actionLabel(a), selected: b.action === a, onTap: () => this.setAction(b.gesture, a) })
         }, (a: string) => `${b.gesture}-${a}`)
+      }
+      .width('100%')
+      Text(actionHelp(b.action))
+        .fontSize(12)
+        .fontColor(Palette.MUTED)
+        .width('100%')
+      Divider().color(Palette.BORDER)
+      Row({ space: 6 }) {
+        Text(b.enabled ? '' : 'Off: kept in the profile, but ignored.')
+          .fontSize(11)
+          .fontColor(Palette.MUTED)
+          .layoutWeight(1)
+        Row({ space: 6 }) {
+          Image(iconFor('close'))
+            .width(14)
+            .height(14)
+            .fillColor(Palette.RED)
+          Text('Remove gesture')
+            .fontSize(13)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Palette.RED)
+        }
+        .padding({ left: 10, right: 12, top: 7, bottom: 7 })
+        .borderRadius(8)
+        .border({ width: 1, color: '#FECACA' })
+        .accessibilityText(`Remove ${gestureLabel(b.gesture)} from this profile`)
+        .onClick(() => this.remove(b.gesture))
       }
       .width('100%')
     }
@@ -375,7 +409,7 @@ struct ProfileEditor {
           .layoutWeight(1)
           Column() {
             FormField({
-              label: 'Phone', placeholder: '+34 …', value: this.contactPhone, maxLength: 20,
+              label: 'Phone', placeholder: 'Number, with country code', value: this.contactPhone, maxLength: 20,
               inputType: InputType.PhoneNumber,
               onValue: (v: string) => {
                 this.contactPhone = v;
@@ -386,7 +420,7 @@ struct ProfileEditor {
           .layoutWeight(1)
         }
         .width('100%')
-        Text('Stored only on this device. Never sent to the caregiver link or anywhere else.')
+        Text('Stored only on this device. Never sent to the caretaker link or anywhere else.')
           .fontSize(12)
           .fontColor(Palette.MUTED)
 
@@ -443,7 +477,7 @@ struct ProfileEditor {
             }
           })
           EditorChip({
-            label: 'Direct (previous / next / select)', selected: this.mode === NavigationModes.DIRECT, onTap: () => {
+            label: 'Direct (move left / right / select)', selected: this.mode === NavigationModes.DIRECT, onTap: () => {
               this.mode = NavigationModes.DIRECT;
               this.touch();
             }
@@ -530,8 +564,12 @@ struct ProfileEditor {
         OutlineButton({
           label: 'Cancel', tint: Palette.TEXT, onTap: () => this.dirty ? this.confirmDiscard() : this.close()
         })
-        if (profileService.isCustom(this.profileId)) {
+        if (profileService.canDelete(this.profileId)) {
           OutlineButton({ label: 'Delete this profile', tint: Palette.RED, onTap: () => this.deleteProfile() })
+        } else if (this.existsOnDevice) {
+          Text('This is the only profile, so it cannot be deleted.')
+            .fontSize(12)
+            .fontColor(Palette.MUTED)
         }
         if (profileService.isModifiedBuiltIn(this.profileId)) {
           OutlineButton({ label: 'Reset to original template', tint: Palette.RED, onTap: () => this.resetProfile() })

@@ -49,7 +49,7 @@ export const GRID_CENTER: number = 4;
 /** Auto-scanning order: centre, then the urgent cross (up, left, right), then the rest, then back to centre. */
 export const SCAN_ORDER: number[] = [4, 1, 3, 5, 7, 0, 2, 6, 8];
 
-/** Id of the demo / simulation profile (Anna). Disabled by default; the caregiver can enable it in Settings. */
+/** Id of the demo / simulation profile (Anna). Disabled by default; the caretaker can enable it in Settings. */
 export const SIMULATION_PROFILE_ID: string = 'anna';
 
 /**
