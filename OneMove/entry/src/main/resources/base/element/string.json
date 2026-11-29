@@ -15,6 +15,10 @@
     {
       "name": "camera_reason",
       "value": "OneMove uses the front camera on the device to detect eye and head movements. Images are never stored or sent."
+    },
+    {
+      "name": "distributed_reason",
+      "value": "OneMove finds the caretaker's phone nearby and shares alerts with it. Only the alert text and status are shared, never images."
     }
   ]
 }

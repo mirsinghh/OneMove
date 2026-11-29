@@ -5,6 +5,8 @@ import {
   AlertStatus, CARELINK_PORT, encode, LineReader, LinkMessage, LinkType, newMessage
 } from './CareLinkProtocol';
 import { LowBatteryTracker, postNotification } from './BatteryMonitor';
+import { nearbyLink } from './NearbyLink';
+import { distributedDeviceManager } from '@kit.DistributedServiceKit';
 
 const TAG = 'CareLinkClient';
 const RETRY_MS = 3000;
@@ -53,6 +55,8 @@ export class CareLinkClient {
   private listeners: ClientListener[] = [];
   private lowBattery: LowBatteryTracker = new LowBatteryTracker();
   private pushToken: string = '';
+  /** True while following the patient through the HarmonyOS nearby link instead of TCP. */
+  private nearby: boolean = false;
 
   state: LinkState = 'idle';
   status: PatientStatus = new PatientStatus();
@@ -81,7 +85,54 @@ export class CareLinkClient {
     }
   }
 
+  /**
+   * Follows the patient's phone that this phone paired with through HarmonyOS: finds its address from its
+   * announcement on the Wi-Fi and opens the normal connection, with no address and no code typed.
+   */
+  connectNearby(deviceId: string): void {
+    this.disconnect();
+    this.nearby = true;
+    this.setState('connecting');
+    const peer = nearbyLink.trustedDevices().find((d: distributedDeviceManager.DeviceBasicInfo) =>
+      d.deviceId === deviceId);
+    const networkId = peer !== undefined && peer.networkId !== undefined ? peer.networkId : '';
+    if (networkId.length === 0) {
+      hilog.warn(0x4D41, TAG, 'paired phone not reachable yet');
+    }
+    nearbyLink.listenForPatient(networkId, (host: string, port: number) => this.onPatientFound(host, port))
+      .then((ok: boolean) => {
+        if (!ok && this.nearby) {
+          this.setState('offline');
+        }
+      });
+  }
+
+  /** The paired phone announced itself: (re)connect if we are not already talking to it at that address. */
+  private onPatientFound(host: string, port: number): void {
+    if (!this.nearby) {
+      return;
+    }
+    const sameAddress = this.host === host && this.port === port;
+    if (sameAddress && (this.state === 'connected' || this.state === 'connecting' || this.retryTimer >= 0)) {
+      return;
+    }
+    if (this.retryTimer >= 0) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = -1;
+    }
+    this.closeSocket();
+    this.host = host;
+    this.port = port;
+    this.code = '';
+    this.wanted = true;
+    this.open();
+  }
+
   disconnect(): void {
+    if (this.nearby) {
+      this.nearby = false;
+      nearbyLink.stopListening();
+    }
     this.wanted = false;
     if (this.retryTimer >= 0) {
       clearTimeout(this.retryTimer);
@@ -126,6 +177,9 @@ export class CareLinkClient {
       const hello = newMessage(LinkType.HELLO);
       hello.role = 'caregiver';
       hello.code = this.code;
+      if (this.nearby) {
+        hello.networkId = nearbyLink.localNetworkId(); // paired through HarmonyOS: proves it instead of the code
+      }
       if (this.pushToken.length > 0) {
         hello.pushToken = this.pushToken;
       }

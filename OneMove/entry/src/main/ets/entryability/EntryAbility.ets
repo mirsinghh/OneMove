@@ -5,6 +5,7 @@ import { profileService } from '../services/ProfileService';
 import { careLinkServer } from '../services/CareLinkServer';
 import { alertLog } from '../services/AlertLog';
 import { askNotificationPermission, batteryMonitor } from '../services/BatteryMonitor';
+import { nearbyLink } from '../services/NearbyLink';
 
 const DOMAIN = 0x0000;
 
@@ -17,6 +18,7 @@ export default class EntryAbility extends UIAbility {
     }
     profileService.init(this.context);
     alertLog.init(this.context);
+    nearbyLink.init(this.context); // HarmonyOS distributed link (permission dialog and session need a context)
     if (profileService.hasChosenRole() && profileService.getRole() === 'patient') {
       careLinkServer.start(); // lets paired caretaker devices on the LAN follow alerts live
       batteryMonitor.start(() => profileService.active().name); // low battery warnings here and on caretakers' phones

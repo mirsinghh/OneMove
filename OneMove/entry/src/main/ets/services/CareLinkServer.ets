@@ -9,6 +9,7 @@ import { gestureBus } from './GestureBus';
 import { profileService } from './ProfileService';
 import { batteryMonitor } from './BatteryMonitor';
 import { pushRelay } from './PushRelay';
+import { nearbyLink } from './NearbyLink';
 
 const TAG = 'CareLinkServer';
 
@@ -50,6 +51,7 @@ export class CareLinkServer {
     });
     gestureBus.onTracking(() => this.broadcastStatus());
     batteryMonitor.onChange(() => this.broadcastStatus()); // caretakers learn about low battery at once
+    nearbyLink.startBeacon(CARELINK_PORT); // paired caretaker phones find this one on the Wi-Fi by themselves
 
     try {
       this.server = socket.constructTCPSocketServerInstance();
@@ -163,7 +165,9 @@ export class CareLinkServer {
 
   private onMessage(client: Client, m: LinkMessage): void {
     if (m.type === LinkType.HELLO) {
-      if (m.code !== profileService.getPairingCode()) {
+      // The 4-digit code, or being a phone that paired with this one through HarmonyOS (PIN): no code to type.
+      const paired = m.networkId !== undefined && nearbyLink.isTrustedNetworkId(m.networkId);
+      if (m.code !== profileService.getPairingCode() && !paired) {
         hilog.warn(0x4D41, TAG, 'wrong pairing code');
         client.conn.send({ data: encode(newMessage(LinkType.REJECT)) })
           .catch((e: BusinessError) => hilog.warn(0x4D41, TAG, 'reject send failed: %{public}d', e.code))
@@ -193,11 +197,15 @@ export class CareLinkServer {
       profileService.addPushToken(m.pushToken);
       return;
     }
+    this.handleAck(m);
+  }
+
+  /** A caretaker answered an alert ("on the way", "attended"): tell the app and every other caretaker. */
+  private handleAck(m: LinkMessage): void {
     if (m.type === LinkType.ACK && m.alertId !== undefined && m.status !== undefined) {
       const alertId = m.alertId;
       const status = m.status;
       this.ackListeners.slice().forEach((l: AckListener) => l(alertId, status));
-      // Let every caretaker know someone is on the way.
       const update = newMessage(LinkType.ALERT_UPDATE);
       update.alertId = alertId;
       update.status = status;

@@ -39,6 +39,7 @@ export class LinkMessage {
   // hello
   code?: string;
   role?: string;
+  networkId?: string; // caretaker -> patient: HarmonyOS network id, proof of being a paired phone (no code)
   pushToken?: string; // caretaker -> patient: Huawei Push token, so alerts reach it with the app closed
   // status
   profile?: string;

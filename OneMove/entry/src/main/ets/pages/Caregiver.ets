@@ -444,7 +444,8 @@ struct Caretaker {
           // CareLink
           this.sectionTitle('CARETAKER LINK')
           Column({ space: 12 }) {
-            Text('A caretaker can follow alerts live from their own phone on the same Wi-Fi.')
+            Text('A caretaker can follow alerts live from their own phone: nearby with HarmonyOS (they pick this phone ' +
+              'and confirm a PIN), or on the same Wi-Fi with the address and code below.')
               .fontSize(13)
               .fontColor(Palette.MUTED)
             Column({ space: 4 }) {

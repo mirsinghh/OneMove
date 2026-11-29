@@ -15,6 +15,8 @@ const KEY_ROLE = 'deviceRole';
 const KEY_PAIR_CODE = 'pairingCode';
 const KEY_TARGET_HOST = 'caregiverTargetHost';
 const KEY_TARGET_CODE = 'caregiverTargetCode';
+const KEY_NEARBY_LINK = 'caretakerNearbyLink';
+const KEY_NEARBY_PEER = 'caretakerNearbyPeer';
 const KEY_PUSH_TOKENS = 'pushTokens';
 const KEY_NIGHT_ON = 'nightModeOn';
 const KEY_NIGHT_FROM = 'nightFrom';
@@ -53,6 +55,9 @@ export class ProfileService {
   private pairingCode: string = '';
   private targetHost: string = '';
   private targetCode: string = '';
+  /** True when this caretaker phone follows the patient through the HarmonyOS nearby link (not an IP address). */
+  private nearbyLink: boolean = false;
+  private nearbyPeer: string = '';
   private pushTokens: string[] = [];
   private relayUrl: string = '';
   private relayKey: string = '';
@@ -78,6 +83,8 @@ export class ProfileService {
       }
       this.targetHost = this.store.getSync(KEY_TARGET_HOST, '') as string;
       this.targetCode = this.store.getSync(KEY_TARGET_CODE, '') as string;
+      this.nearbyLink = this.store.getSync(KEY_NEARBY_LINK, false) as boolean;
+      this.nearbyPeer = this.store.getSync(KEY_NEARBY_PEER, '') as string;
       this.relayUrl = this.store.getSync(KEY_RELAY_URL, '') as string;
       this.relayKey = this.store.getSync(KEY_RELAY_KEY, '') as string;
       this.nightOn = this.store.getSync(KEY_NIGHT_ON, true) as boolean;
@@ -402,6 +409,24 @@ export class ProfileService {
   /** 4-digit code the caretaker must enter to connect to this (patient) device. */
   getPairingCode(): string {
     return this.pairingCode;
+  }
+
+  isNearbyLink(): boolean {
+    return this.nearbyLink;
+  }
+
+  /** Device id of the paired patient phone this caretaker phone follows nearby. */
+  getNearbyPeer(): string {
+    return this.nearbyPeer;
+  }
+
+  setNearbyLink(on: boolean, peerId: string = ''): void {
+    this.nearbyLink = on;
+    this.save(KEY_NEARBY_LINK, on);
+    if (on) {
+      this.nearbyPeer = peerId;
+      this.save(KEY_NEARBY_PEER, peerId);
+    }
   }
 
   getTargetHost(): string {

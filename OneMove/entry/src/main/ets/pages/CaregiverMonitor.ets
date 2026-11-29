@@ -68,7 +68,7 @@ struct CaregiverMonitor {
   @State now: number = Date.now();
   @State hostInput: string = profileService.getTargetHost();
   @State codeInput: string = profileService.getTargetCode();
-  @State editing: boolean = profileService.getTargetHost().length === 0;
+  @State editing: boolean = profileService.getTargetHost().length === 0 && !profileService.isNearbyLink();
   @State notificationsOn: boolean = true;
   private unsubscribe: (() => void) | undefined = undefined;
   private tick: number = -1;
@@ -88,14 +88,21 @@ struct CaregiverMonitor {
     backgroundKeeper.start(this.getUIContext().getHostContext() as common.UIAbilityContext);
     // Push token goes to the patient phone with the next pairing, so alerts arrive even with this app closed.
     pushRelay.fetchToken().then((t: string) => careLinkClient.setPushToken(t));
-    if (careLinkClient.state === 'idle' && profileService.getTargetHost().length > 0) {
-      careLinkClient.connect(profileService.getTargetHost(), profileService.getTargetCode());
+    if (careLinkClient.state === 'idle') {
+      if (profileService.isNearbyLink()) {
+        careLinkClient.connectNearby(profileService.getNearbyPeer());
+      } else if (profileService.getTargetHost().length > 0) {
+        careLinkClient.connect(profileService.getTargetHost(), profileService.getTargetCode());
+      }
     }
   }
 
   /** Back from the system settings: re-check whether notifications are allowed. */
   onPageShow(): void {
     this.checkNotifications();
+    if (this.editing && careLinkClient.state !== 'idle') {
+      this.editing = false; // came back from "Find the person's phone" and started following
+    }
   }
 
   private checkNotifications(): void {
@@ -298,6 +305,7 @@ struct CaregiverMonitor {
       return;
     }
     profileService.setTarget(host, code);
+    profileService.setNearbyLink(false);
     careLinkClient.connect(host, code);
     this.editing = false;
   }
@@ -519,7 +527,21 @@ struct CaregiverMonitor {
         .fontSize(18)
         .fontWeight(FontWeight.Medium)
         .fontColor(Palette.TEXT)
-      Text(`On the patient device open Caretaker → Caretaker link. Both devices must be on the same Wi-Fi.`)
+      Text("The easy way: HarmonyOS finds the person's phone nearby and pairs with a PIN. No address or code.")
+        .fontSize(13)
+        .fontColor(Palette.MUTED)
+      Text("Find the person's phone")
+        .fontSize(16)
+        .fontWeight(FontWeight.Medium)
+        .fontColor('#FFFFFF')
+        .textAlign(TextAlign.Center)
+        .width('100%')
+        .height(52)
+        .backgroundColor(Palette.BLUE)
+        .borderRadius(12)
+        .onClick(() => this.getUIContext().getRouter().pushUrl({ url: 'pages/NearbyPair' }))
+      Divider().color(Palette.BORDER)
+      Text(`Or with an address: on the patient device open Caretaker → Caretaker link. Both devices must be on the same Wi-Fi.`)
         .fontSize(13)
         .fontColor(Palette.MUTED)
       FormField({

@@ -28,6 +28,17 @@
         "name": "ohos.permission.GET_NETWORK_INFO"
       },
       {
+        // HarmonyOS distributed capabilities: find the other phone, pair with a PIN and share data with it.
+        "name": "ohos.permission.DISTRIBUTED_DATASYNC",
+        "reason": "$string:distributed_reason",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "inuse"
+        }
+      },
+      {
         // Caregiver monitor keeps the CareLink connection while the phone is locked (continuous task).
         "name": "ohos.permission.KEEP_BACKGROUND_RUNNING"
       },
