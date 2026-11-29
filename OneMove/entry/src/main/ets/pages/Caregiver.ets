@@ -6,7 +6,6 @@ import { iconFor } from '../components/Icons';
 import { careLinkServer } from '../services/CareLinkServer';
 import { CARELINK_PORT } from '../services/CareLinkProtocol';
 import { localIPv4 } from '../services/NetInfo';
-import { alertLog, LoggedAlert } from '../services/AlertLog';
 import { batteryMonitor } from '../services/BatteryMonitor';
 import { pushRelay, RelayResult } from '../services/PushRelay';
 import { FormField } from '../components/FieldStyle';
@@ -21,9 +20,6 @@ struct Caretaker {
   @State profiles: UserProfile[] = profileService.profiles();
   @State hasDeleted: boolean = profileService.hasDeletedDefaults();
   @State calibrated: boolean = profileService.getCalibration(profileService.active().id).length > 0;
-  @State activeAlertText: string = '';
-  @State lastAlertText: string = '';
-  @State alertsToday: number = 0;
   @State localAddress: string = '';
   @State linkedCaregivers: number = careLinkServer.connectedCaregivers();
   @State relayUrl: string = profileService.getRelayUrl();
@@ -45,17 +41,7 @@ struct Caretaker {
     });
   }
 
-  private refreshActivity(): void {
-    const all = alertLog.all();
-    const active = alertLog.active();
-    this.activeAlertText = active !== undefined ? active.text : '';
-    this.lastAlertText = all.length > 0 ? all[0].text : '';
-    const today = new Date().toDateString();
-    this.alertsToday = all.filter((a: LoggedAlert) => new Date(a.ts).toDateString() === today).length;
-  }
-
   onPageShow(): void {
-    this.refreshActivity();
     this.profiles = profileService.profiles();
     this.hasDeleted = profileService.hasDeletedDefaults();
     if (profileService.find(this.activeId) === undefined) {
@@ -367,34 +353,6 @@ struct Caretaker {
           }
           .alignItems(HorizontalAlign.Start)
           .margin({ bottom: 4 })
-
-          // Activity
-          Row({ space: 12 }) {
-            Circle({ width: 8, height: 8 })
-              .fill(this.activeAlertText.length > 0 ? Palette.RED : Palette.FAINT)
-            Column({ space: 2 }) {
-              Text(this.activeAlertText.length > 0 ? `Needs attention: ${this.activeAlertText}` :
-                (this.lastAlertText.length > 0 ? `Last alert: ${this.lastAlertText}` : 'No alerts yet'))
-                .fontSize(15)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(this.activeAlertText.length > 0 ? Palette.RED : Palette.TEXT)
-              Text(`${this.alertsToday} today · history and response times`)
-                .fontSize(12)
-                .fontColor(Palette.MUTED)
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-            Image(iconFor('chevron_right'))
-              .width(18)
-              .height(18)
-              .fillColor(Palette.FAINT)
-          }
-          .width('100%')
-          .padding(16)
-          .backgroundColor(Palette.SURFACE)
-          .borderRadius(12)
-          .border({ width: 1, color: this.activeAlertText.length > 0 ? Palette.RED : Palette.BORDER })
-          .onClick(() => this.getUIContext().getRouter().pushUrl({ url: 'pages/ActivityDashboard' }))
 
           this.sectionTitle('ACTIVE PROFILE')
           ForEach(this.profiles.filter((p: UserProfile) => p.id === this.activeId), (p: UserProfile) => {

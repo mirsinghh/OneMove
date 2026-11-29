@@ -8,7 +8,6 @@
     "pages/VideoTest",
     "pages/Calibration",
     "pages/ProfileEditor",
-    "pages/ActivityDashboard",
     "pages/NearbyPair",
     "pages/BatteryDetail",
     "pages/RoleSelect"

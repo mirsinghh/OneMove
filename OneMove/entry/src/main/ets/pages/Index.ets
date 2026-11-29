@@ -613,7 +613,7 @@ struct Index {
     const reached = careLinkServer.connectedCaregivers() > 0;
     if (this.cancelSecondsLeft() > 0) {
       return reached ? 'Caretaker notified · repeat Select to cancel' :
-        'Saved in Activity (no caretaker phone linked) · repeat Select to cancel';
+        'No caretaker phone linked · repeat Select to cancel';
     }
     return 'Waiting for the caretaker';
   }
