@@ -23,7 +23,7 @@ struct Caretaker {
   @State profiles: UserProfile[] = profileService.profiles();
   @State hasDeleted: boolean = profileService.hasDeletedDefaults();
   @State calibrated: boolean = profileService.getCalibration(profileService.active().id).length > 0;
-  @State devOptions: boolean = false;
+  @State devOptions: boolean = true;
   private devTaps: number = 0;
   @State localAddress: string = '';
   @State linkedCaregivers: number = careLinkServer.connectedCaregivers();
@@ -538,8 +538,8 @@ struct Caretaker {
           }
 
           // Diagnostics
-          // Five taps on this title reveal the developer options (camera diagnostics and simulation). Hidden by default
-          // so a normal user never lands on test tools.
+          // Camera diagnostics and simulation are shown by default; five taps on this title hide or show them again. Hidden before
+          // the final demo build so a normal user does not land on test tools.
           Text('DIAGNOSTICS')
             .fontSize(11)
             .fontWeight(FontWeight.Medium)

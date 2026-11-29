@@ -152,6 +152,19 @@ export class NearbyLink {
     }
   }
 
+  /** Removes the pairing with this phone (the system forgets the trust; pairing again needs a new PIN). */
+  unpair(deviceId: string): void {
+    const dm = this.manager();
+    if (dm === undefined) {
+      return;
+    }
+    try {
+      dm.unbindTarget(deviceId);
+    } catch (e) {
+      hilog.warn(0x4D41, TAG, 'unbindTarget failed: %{public}d', (e as BusinessError).code);
+    }
+  }
+
   /** This phone's HarmonyOS network id: how the paired phone recognises it. '' if unavailable. */
   localNetworkId(): string {
     const dm = this.manager();

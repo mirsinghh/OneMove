@@ -84,6 +84,15 @@ struct NearbyPair {
     });
   }
 
+  /** Forgets every paired phone and stops the nearby link. */
+  private unpairAll(): void {
+    this.trusted.forEach((d: distributedDeviceManager.DeviceBasicInfo) => nearbyLink.unpair(d.deviceId));
+    profileService.setNearbyLink(false);
+    careLinkClient.disconnect();
+    this.trusted = [];
+    this.message = 'Pairing removed. Pair again to reconnect.';
+  }
+
   /** Starts following the patient through the nearby link and goes back to the monitor. */
   private follow(deviceId: string): void {
     nearbyLink.stopDiscovery();
@@ -160,6 +169,7 @@ struct NearbyPair {
             }
             .onClick(() => this.follow(d.deviceId))
           }, (d: distributedDeviceManager.DeviceBasicInfo) => `t-${d.deviceId}`)
+          AppButton({ label: 'Remove pairing', kind: 'ghostDanger', onTap: () => this.unpairAll() })
         }
 
         SectionLabel({ text: this.searching ? 'NEARBY · LOOKING…' : 'NEARBY' })
@@ -179,7 +189,7 @@ struct NearbyPair {
           Text(this.message)
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
-            .fontColor(this.message.startsWith('Pairing with') ? Palette.TEXT : Palette.RED)
+            .fontColor((this.message.startsWith('Pairing with') || this.message.startsWith('Pairing removed')) ? Palette.TEXT : Palette.RED)
         }
 
         AppButton({ label: 'Search again', kind: 'secondary', active: this.permitted && !this.pairing,
