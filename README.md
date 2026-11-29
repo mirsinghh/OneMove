@@ -11,7 +11,7 @@ Lead area: **Intelligence** (on-device AI that understands intent from natural i
 Path: **native app** (ArkTS/ArkUI + C++ NDK). We investigated the *system feature* path and found it is not possible with the
 public SDK; see [Platform issues](#platform-issues-we-hit).
 
-> Demo video: _add the final link here_
+> Demo video: <https://youtu.be/AC0nd0LRRgc>
 > Not a medical device. It does not replace emergency services. It has not been tested with patients.
 
 ---
