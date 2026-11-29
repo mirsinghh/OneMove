@@ -28,6 +28,10 @@
         "name": "ohos.permission.GET_NETWORK_INFO"
       },
       {
+        // Caregiver monitor keeps the CareLink connection while the phone is locked (continuous task).
+        "name": "ohos.permission.KEEP_BACKGROUND_RUNNING"
+      },
+      {
         "name": "ohos.permission.CAMERA",
         "reason": "$string:camera_reason",
         "usedScene": {
@@ -49,6 +53,9 @@
         "startWindowBackground": "$color:start_window_background",
         "exported": true,
         "orientation": "portrait",
+        "backgroundModes": [
+          "multiDeviceConnection"
+        ],
         "skills": [
           {
             "entities": [

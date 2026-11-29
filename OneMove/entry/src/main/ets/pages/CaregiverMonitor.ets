@@ -10,6 +10,9 @@ import { FormField } from '../components/FieldStyle';
 import { LOW_BATTERY, postNotification } from '../services/BatteryMonitor';
 import { screenPower } from '../services/ScreenPower';
 import { pushRelay } from '../services/PushRelay';
+import { backgroundKeeper } from '../services/BackgroundKeeper';
+import { notificationManager } from '@kit.NotificationKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 
 class Overall {
   title: string = '';
@@ -66,6 +69,7 @@ struct CaregiverMonitor {
   @State hostInput: string = profileService.getTargetHost();
   @State codeInput: string = profileService.getTargetCode();
   @State editing: boolean = profileService.getTargetHost().length === 0;
+  @State notificationsOn: boolean = true;
   private unsubscribe: (() => void) | undefined = undefined;
   private tick: number = -1;
   private knownAlertIds: string[] = [];
@@ -80,11 +84,98 @@ struct CaregiverMonitor {
     }, 1000);
     // The caretaker's own phone may sleep normally (only the patient's phone stays awake).
     screenPower.keepOn(this.getUIContext().getHostContext() as common.UIAbilityContext, false);
+    // Stay connected with the phone locked or another app open, so alerts still arrive as notifications.
+    backgroundKeeper.start(this.getUIContext().getHostContext() as common.UIAbilityContext);
     // Push token goes to the patient phone with the next pairing, so alerts arrive even with this app closed.
     pushRelay.fetchToken().then((t: string) => careLinkClient.setPushToken(t));
     if (careLinkClient.state === 'idle' && profileService.getTargetHost().length > 0) {
       careLinkClient.connect(profileService.getTargetHost(), profileService.getTargetCode());
     }
+  }
+
+  /** Back from the system settings: re-check whether notifications are allowed. */
+  onPageShow(): void {
+    this.checkNotifications();
+  }
+
+  private checkNotifications(): void {
+    notificationManager.isNotificationEnabled()
+      .then((on: boolean) => {
+        this.notificationsOn = on;
+      })
+      .catch(() => {
+        this.notificationsOn = true; // unknown: don't nag
+      });
+  }
+
+  /** OneMove's notification settings (banners, lock screen, sound): where alerts are made to pop up. */
+  private openNotificationSettings(): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    // Fallback: OneMove's page in system Settings (it has the Notifications entry).
+    const openAppSettings = () => {
+      context.startAbility({
+        bundleName: 'com.huawei.hmos.settings',
+        abilityName: 'com.huawei.hmos.settings.MainAbility',
+        uri: 'application_info_entry',
+        parameters: { pushParams: context.abilityInfo.bundleName }
+      })
+        .then(() => hilog.info(0x4D41, 'Monitor', 'app settings opened'))
+        .catch((err: BusinessError) => hilog.warn(0x4D41, 'Monitor', 'app settings: %{public}d', err.code));
+    };
+    try {
+      notificationManager.openNotificationSettings(context)
+        .then(() => hilog.info(0x4D41, 'Monitor', 'notification settings opened'))
+        .catch((e: BusinessError) => {
+          hilog.warn(0x4D41, 'Monitor', 'notification settings: %{public}d', e.code);
+          openAppSettings();
+        });
+    } catch (e) {
+      hilog.warn(0x4D41, 'Monitor', 'notification settings threw: %{public}s', JSON.stringify(e));
+      openAppSettings();
+    }
+  }
+
+  @Builder
+  notificationsCard() {
+    Row({ space: 12 }) {
+      Column() {
+        Image(iconFor('bell'))
+          .width(20)
+          .height(20)
+          .fillColor(this.notificationsOn ? Palette.TEXT : Palette.RED)
+      }
+      .width(40)
+      .height(40)
+      .borderRadius(20)
+      .justifyContent(FlexAlign.Center)
+      .backgroundColor(this.notificationsOn ? Palette.SURFACE_ALT : Palette.RED_LIGHT)
+      Column({ space: 2 }) {
+        Text(this.notificationsOn ? 'Alerts with the phone locked' : 'Notifications are off')
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.notificationsOn ? Palette.TEXT : Palette.RED)
+        Text(this.notificationsOn ? 'Turn on Banners and Lock screen for OneMove so alerts pop up' :
+          'Alerts will not reach you while this phone is locked')
+          .fontSize(12)
+          .fontColor(Palette.MUTED)
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      Text('Settings')
+        .fontSize(13)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.notificationsOn ? Palette.TEXT : '#FFFFFF')
+        .padding({ left: 12, right: 12, top: 7, bottom: 7 })
+        .borderRadius(8)
+        .backgroundColor(this.notificationsOn ? Color.Transparent : Palette.RED)
+        .border({ width: this.notificationsOn ? 1 : 0, color: Palette.BORDER })
+        .onClick(() => this.openNotificationSettings())
+    }
+    .width('100%')
+    .padding({ left: 14, right: 12, top: 12, bottom: 12 })
+    .backgroundColor(Palette.SURFACE)
+    .borderRadius(12)
+    .border({ width: 1, color: this.notificationsOn ? Palette.BORDER : Palette.RED })
   }
 
   aboutToDisappear(): void {
@@ -507,6 +598,9 @@ struct CaregiverMonitor {
             this.pairingCard()
           } else {
             this.overallCard()
+            if (!this.notificationsOn) {
+              this.notificationsCard()
+            }
             // Keyed by id + status so the card is rebuilt when it changes (e.g. to "on the way"): a @Builder's
             // value parameters alone would not refresh.
             ForEach(this.activeAlert() !== undefined ? [this.activeAlert() as AlertItem] : [], (a: AlertItem) => {
@@ -535,6 +629,9 @@ struct CaregiverMonitor {
             .letterSpacing(1.5)
             .fontColor(Palette.FAINT)
             .margin({ top: 16 })
+          if (this.notificationsOn) {
+            this.notificationsCard()
+          }
           Row({ space: 12 }) {
             Column() {
               Image(iconFor('bell'))

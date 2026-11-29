@@ -24,6 +24,12 @@ const CONFIRM_SEND: number = 0;
 const CONFIRM_CANCEL: number = 1;
 /** No gesture or touch for this long: dim the screen (it stays on, the camera keeps running). */
 const IDLE_DIM_MS: number = 3 * 60 * 1000;
+/** At night (caregiver-set hours) the screen goes back to the night level much sooner after a gesture. */
+const NIGHT_IDLE_MS: number = 30 * 1000;
+/** Auto-scan stops after this many full rounds without any gesture, until a new gesture restarts it. */
+const SCAN_ROUNDS_BEFORE_PAUSE: number = 2;
+/** Short face losses (blinks, small turns) do not stop the scan: the face counts as present for this long. */
+const FACE_GRACE_MS: number = 1500;
 
 /** Patient home: message grid navigated hands-free (scanning or direct navigation). */
 @Entry
@@ -45,6 +51,12 @@ struct Index {
   @State sentAlert: SentAlert | undefined = undefined;
   @State tick: number = Date.now();
   private bannerTimer: number = -1;
+  /** Dimmed because of the night hours (darker level), not only because nobody used it. */
+  @State nightDim: boolean = false;
+  /** Auto-scan went round SCAN_ROUNDS_BEFORE_PAUSE times without a gesture and is waiting for one. */
+  @State scanWaiting: boolean = false;
+  private scanSteps: number = 0;
+  private faceLostAt: number = 0;
   private lastUseTs: number = Date.now();
   private idleTimer: number = -1;
   private messages: CareMessage[] = DEFAULT_MESSAGES;
@@ -91,9 +103,10 @@ struct Index {
     this.unsubscribers.push(gestureBus.onGesture((e: GestureEvent) => this.onGesture(e)));
     this.unsubscribers.push(gestureBus.onTracking((t: boolean) => {
       this.tracking = t;
-      if (t && !this.dimmed) {
-        this.restartScan(); // full interval again when the face comes back (keeps the progress line in sync)
+      if (!t) {
+        this.faceLostAt = Date.now();
       }
+      // No scan restart here: with a flickering face detection that kept the focus on the same tiles.
     }));
     this.unsubscribers.push(batteryMonitor.onChange((s: BatteryState) => {
       this.battery = s;
@@ -134,14 +147,30 @@ struct Index {
     return this.getUIContext().getHostContext() as common.UIAbilityContext;
   }
 
-  /** Dims after IDLE_DIM_MS without use; scanning stops meanwhile (nobody is looking). */
+  /**
+   * Dims when nobody uses the screen: after IDLE_DIM_MS by day, after NIGHT_IDLE_MS (and darker) during the
+   * night hours set by the caregiver, when the person is most likely asleep. Scanning stops meanwhile.
+   * The camera keeps its full frame rate: gesture detection is tuned for 24-30 fps and must still catch the
+   * first gesture, which wakes the screen (and is not used as a command).
+   */
   private checkIdle(): void {
-    if (this.dimmed || this.confirming !== undefined || Date.now() - this.lastUseTs < IDLE_DIM_MS) {
+    const night = profileService.isNight();
+    if (this.dimmed) {
+      if (night !== this.nightDim) {
+        // The night window started or ended while dimmed: switch level.
+        this.nightDim = night;
+        screenPower.dim(this.hostContext(), true, night);
+      }
+      return;
+    }
+    const limit = night ? NIGHT_IDLE_MS : IDLE_DIM_MS;
+    if (this.confirming !== undefined || Date.now() - this.lastUseTs < limit) {
       return;
     }
     this.dimmed = true;
+    this.nightDim = night;
     this.stopScan();
-    screenPower.dim(this.hostContext(), true);
+    screenPower.dim(this.hostContext(), true, night);
   }
 
   /** Marks activity. Returns true if the screen was dimmed (the caller then swallows that input). */
@@ -151,8 +180,10 @@ struct Index {
       return false;
     }
     this.dimmed = false;
+    this.nightDim = false;
     screenPower.dim(this.hostContext(), false);
     this.focus = GRID_CENTER;
+    this.scanWaiting = false;
     this.restartScan();
     return true;
   }
@@ -176,15 +207,30 @@ struct Index {
     }
   }
 
+  /** Face in view, ignoring losses shorter than FACE_GRACE_MS (a blink or a small turn must not freeze the scan). */
+  private facePresent(): boolean {
+    return this.tracking || Date.now() - this.faceLostAt < FACE_GRACE_MS;
+  }
+
   /** Restarts the scan period so the user always gets a full interval on each option. */
   private restartScan(): void {
     this.stopScan();
+    this.scanSteps = 0;
     if (!this.isScanning()) {
       return;
     }
     this.scanTimer = setInterval(() => {
-      if (!this.paused && this.tracking) {
-        this.focus = this.nextScanFocus();
+      if (this.paused || !this.facePresent()) {
+        return;
+      }
+      this.focus = this.nextScanFocus();
+      this.scanSteps++;
+      // Nobody has made a gesture for a while: stop going round and round until a new gesture.
+      const cycle = this.confirming !== undefined ? this.itemCount() : SCAN_ORDER.length;
+      if (this.scanSteps >= Math.max(SCAN_ROUNDS_BEFORE_PAUSE * cycle, 6)) {
+        this.stopScan();
+        this.scanWaiting = true;
+        this.focus = this.confirming !== undefined ? CONFIRM_SEND : GRID_CENTER;
       }
     }, this.profile.scanIntervalMs);
   }
@@ -206,6 +252,13 @@ struct Index {
     // First gesture on a dimmed screen only wakes it, so nothing is sent without being seen.
     if (this.wake()) {
       this.lastInput = `${gestureLabel(e.gesture)} → wake`;
+      return;
+    }
+    // Scan stopped waiting for a gesture: this one only restarts it, from the centre.
+    if (this.scanWaiting) {
+      this.scanWaiting = false;
+      this.restartScan();
+      this.lastInput = `${gestureLabel(e.gesture)} → scan restarted`;
       return;
     }
     this.lastInput = `${gestureLabel(e.gesture)} → ${actionLabel(action)}`;
@@ -338,12 +391,19 @@ struct Index {
 
   /** Progress line runs only while the scan timer really advances. */
   private scanRunning(): boolean {
-    return this.isScanning() && this.tracking && !this.paused;
+    return this.isScanning() && this.facePresent() && !this.paused && !this.scanWaiting && !this.dimmed;
   }
 
   private statusText(): string {
     if (this.paused) {
       return 'Paused · gestures ignored';
+    }
+    // States the removed FOCUS bar used to show on the right.
+    if (this.dimmed) {
+      return this.nightDim ? 'Night mode · any gesture lights the screen' : 'Screen dimmed · any gesture wakes it';
+    }
+    if (this.scanWaiting) {
+      return 'Scan waiting · any gesture restarts it';
     }
     const nav = this.isScanning() ? 'Scanning' : 'Direct nav';
     if (!this.engineOn && !this.showMock) {
@@ -949,6 +1009,10 @@ struct Index {
       if (e.type === TouchType.Down) {
         this.wake(); // a caretaker touching the phone counts as use
         this.paused = false; // ...and it also ends a Pause, so nobody can get stuck
+        if (this.scanWaiting) {
+          this.scanWaiting = false;
+          this.restartScan();
+        }
       }
     })
   }
