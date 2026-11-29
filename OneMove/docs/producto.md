@@ -59,7 +59,7 @@ Fuente: `toolchains/lib/PermissionDefinitions.json` y `.d.ts`.
 | Abrir el marcador | `call.makeCall(number)` (sin permiso) | normal | ⚠️ Solo abre el marcador; alguien tiene que pulsar "llamar" |
 | **Alarma local** | sonido + `VIBRATE` + pantalla completa + TTS | normal | ✅ Sí |
 | **Segundo dispositivo en la LAN** | sockets `@ohos.net.socket` → `INTERNET` | normal | ✅ Sí (peer-to-peer, sin servidor) |
-| Colaboración entre dispositivos HarmonyOS | `abilityConnectionManager.sendMessage` (API 18) → `DISTRIBUTED_DATASYNC` | normal, user_grant | ⚠️ No verificado; se descarta para la demo |
+| Colaboración entre dispositivos HarmonyOS | `abilityConnectionManager.sendMessage` (API 18) → `DISTRIBUTED_DATASYNC` | normal, user_grant | Se usa finalmente para el emparejamiento del cuidador (`NearbyLink` con `distributedDeviceManager`; ver `carelink.md`) |
 | Recordatorio o notificación local | `PUBLISH_AGENT_REMINDER` | normal | ✅ Solo en el propio dispositivo |
 
 ### Propuesta

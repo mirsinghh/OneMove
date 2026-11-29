@@ -72,3 +72,17 @@ lo mostrará. Pulsa `w` y en el emulador aparecerá "Your caregiver is on the wa
 - **Pendiente:** teléfono + emulador en la misma red. La IP del emulador (`10.0.2.15`) es interna, así que
   el teléfono no puede conectarse a él directamente. El teléfono debe ser el paciente (servidor) y el
   emulador el cuidador, conectado a la IP Wi-Fi del teléfono.
+
+
+## Emparejamiento sin dirección ni código (2026-11-29)
+Además de IP + código, el cuidador puede **encontrar el móvil del paciente con HarmonyOS** (`NearbyLink.ets`, pantalla `NearbyPair`):
+1. Se pide el permiso `ohos.permission.DISTRIBUTED_DATASYNC` y se busca con `distributedDeviceManager` (`startDiscovering`).
+2. `bindTarget` con PIN: el sistema muestra el mismo PIN en los dos móviles y se confirma.
+3. El móvil del paciente emite cada 2 s un aviso UDP (puerto 47801, difusión) con `{app, networkId, puerto}`; el del cuidador lo
+   escucha, reconoce el `networkId` del dispositivo emparejado y abre la conexión TCP (puerto 47800) con el emisor.
+4. En el `hello` el cuidador envía su `networkId` en lugar del código y el paciente acepta cualquier `networkId` de un dispositivo
+   de confianza.
+
+Limitaciones conocidas: el aviso UDP necesita una red sin aislamiento de clientes; el `networkId` no se autentica criptográficamente;
+el tráfico sigue sin cifrar (TCP en claro). El 2026-11-29 se observó una conexión TCP establecida entre dos móviles reales en la misma red (172.20.10.x); no se
+comprobó cuál de los dos métodos de emparejamiento se usó ni se ha probado en una red doméstica distinta.

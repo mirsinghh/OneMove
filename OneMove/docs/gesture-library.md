@@ -14,8 +14,8 @@ No es una valoración médica: «Útil para» solo dice a quién suele resultar 
 | `HEAD_UP` | cabeza | disponible | **sí** | 300 / 800 ms | medio | no | control cervical |
 | `HEAD_DOWN` asentir | cabeza | disponible | **sí** | 300 / 800 ms | medio | sí | control cervical |
 | `MOUTH_OPEN` | boca | disponible | no | 300 / 800 ms | medio (bostezo, hablar) | sí | musculatura facial conservada |
-| `WINK_LEFT` / `WINK_RIGHT` | ojos | pendiente | sí | 500 / 1000 ms | bajo | no | un lado más fuerte (ictus) |
-| `GAZE_LEFT` / `GAZE_RIGHT` / `GAZE_UP` | mirada | pendiente | sí | 400 / 800 ms | alto | no | movilidad muy limitada |
+| `WINK_LEFT` / `WINK_RIGHT` | ojos | disponible (experimental) | sí | 500 / 1000 ms | bajo | no | un lado más fuerte (ictus) |
+| `GAZE_LEFT` / `GAZE_RIGHT` (`GAZE_UP` sigue pendiente) | mirada | disponible (experimental) | sí | 400 / 800 ms | alto | no | movilidad muy limitada |
 
 ## Reglas
 - **Calibrar = obligatorio** para `HEAD_UP`/`HEAD_DOWN`: el reposo de la inclinación depende de la persona y de cómo

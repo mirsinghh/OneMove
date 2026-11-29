@@ -100,7 +100,7 @@ OneMove/
     ├── cpp/{vision,gestures,calibration,common}/   + CMakeLists.txt existente
     └── resources/rawfile/models/                   .ms y licencias
 ```
-No tocar ArkUI ni el puente N-API del grupo 2 sin coordinar. Ramas `feature/vision-engine` y `feature/gesture-engine` hacia `develop`. Hoy el directorio **no es un repositorio git**.
+No tocar ArkUI ni el puente N-API del grupo 2 sin coordinar. Ramas `feature/vision-engine` y `feature/gesture-engine` hacia `develop`. (Nota 2026-11-29: ya es un repositorio git y el trabajo se integra en la rama `unified`.)
 
 ## 8. Reparto
 
@@ -141,6 +141,7 @@ Hitos 3–4 se desarrollan **en paralelo** al hito 1–2.
 | Privacidad | Datos faciales | No guardar imágenes por defecto; procesado 100 % local |
 
 ## 11. Lo que NO está verificado
+(Histórico, 2026-11-28: casi todo esto ya se verificó; ver `vision-engine.md` y `FUNCIONALIDADES.md`. Los modelos están convertidos y se ejecutan en el móvil.)
 - Que el móvil ejecute los modelos convertidos (ningún modelo se ha convertido ni ejecutado todavía).
 - La lista de operadores soportados y la versión de MindSpore Lite del dispositivo.
 - La carga de modelos desde `rawfile`.

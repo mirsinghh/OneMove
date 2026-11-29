@@ -1,6 +1,8 @@
 # Plan: avisos al cuidador con Push Kit (sustituir la conexión TCP de CareLink)
 
-Estado: **solo plan, sin código.** Depende de pasos en la cuenta de desarrollador de Huawei que no se pueden hacer desde el
+Estado (actualizado 2026-11-29): **código parcial, sin funcionar de extremo a extremo.** Existen `PushRelay.ets` (cliente), `tools/push-relay/`
+(relé) y los ajustes en la consola del cuidador, pero falta un `client_id` real en `module.json5` (hoy es un marcador), la cuenta de
+AppGallery Connect y un relé en marcha. Lo que sigue es el plan original. Depende de pasos en la cuenta de desarrollador de Huawei que no se pueden hacer desde el
 repositorio. Fecha: 2026-11-28.
 
 ## Qué exige Push Kit (según la documentación consultada)

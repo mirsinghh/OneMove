@@ -1,7 +1,22 @@
 # OneMove: qué hace hoy cada perfil y cómo explicarlo
 
-Estado de la rama `unified` (2026-11-28). Dice qué está **verificado en el teléfono**, qué solo está **probado con
+Estado de la rama `unified` (2026-11-28; actualizado 2026-11-29). Dice qué está **verificado en el teléfono**, qué solo está **probado con
 tests o en el emulador** y qué **falta**. No cuenta nada como hecho si no lo está.
+
+## Cambios de 2026-11-29 (lo que ya no coincide con el resto del documento)
+- **La sección Activity (panel de actividad e historial) está oculta**: ya no se llega desde la consola del cuidador. El
+  código y el registro de avisos se conservan; se recupera restaurando la tarjeta y la ruta.
+- **Emparejamiento del cuidador por HarmonyOS** (`NearbyLink`, `NearbyPair`): el móvil del cuidador encuentra el del
+  paciente y se confirma un PIN; la IP + código de 4 dígitos queda como alternativa (ver `carelink.md`).
+- **Las herramientas de desarrollo están ocultas**: «Camera diagnostics» y los interruptores de simulación aparecen solo
+  tras tocar 5 veces el título DIAGNOSTICS de la consola del cuidador. Las páginas de prueba `VideoTest` y `VisionSelfTest`
+  se eliminaron.
+- **Push al cuidador**: los avisos normales se envían tras la ventana de cancelación de 5 s; los urgentes salen al
+  instante y, si la persona cancela, se manda un aviso de «falsa alarma». Push Kit **no está operativo** con la
+  configuración actual (`client_id` es un marcador, falta cuenta de AppGallery Connect y un relé en marcha).
+- **Verificado en el móvil del paciente (2026-11-29)**: el motor corre en el dispositivo (detector a ~30 fotogramas/s,
+  9-18 ms por fotograma sin cara) y los sockets de la app (por UID, en /proc/net) son el servidor de CareLink (puerto 47800), la conexión con el
+  móvil del cuidador en la red local (IP privada) y un socket UDP; ninguno hacia IPs públicas.
 
 ## En una frase
 OneMove es una app nativa de HarmonyOS para personas con discapacidad motora grave que no pueden usar la pantalla
@@ -36,7 +51,7 @@ Hay **dos formas** de ser cuidador, con la misma app:
 | Perfiles | Elegir el perfil activo. **Crear, copiar, editar y borrar** perfiles por persona (nombre, modo de navegación, segundos por opción, posición de la rejilla) | Verificado en el móvil (copiar, guardar, borrar) |
 | Acciones personalizables | Para cada gesto, elegir la acción: Seleccionar, Siguiente, Anterior, Atrás, Pausar, Reanudar. Se activan/desactivan gestos por persona | Verificado |
 | Validación | No deja guardar un perfil que dejaría a la persona sin poder seleccionar; avisa si se usa para seleccionar un gesto fácil de activar sin querer | Tests + UI |
-| Calibración | Asistida: reposo + 3 capturas por gesto. El motor ajusta umbrales a lo que la persona *puede* hacer y **desactiva** el gesto que no se separa del reposo. Cabeza arriba/abajo **solo funcionan tras calibrar** | Implementada y compilada; **falta probarla en el móvil** |
+| Calibración | Asistida: reposo + 3 niveles por gesto (100/65/35 % de su amplitud). El motor ajusta umbrales a lo que la persona *puede* hacer y **desactiva** el gesto que no se separa del reposo. Cabeza arriba/abajo **solo funcionan tras calibrar** | Implementada y compilada; **falta probarla en el móvil** |
 | Ignorar movimientos naturales | Apagado / Normal / Estricto por persona (apagado para temblor o movimientos muy débiles) | Implementado; **sin verificar en el móvil** |
 | Enlace con el cuidador remoto | Muestra IP:puerto y un código de 4 dígitos | Probado en emulador |
 | Diagnóstico | Cámara, autotest de visión y prueba de cara en vivo (herramientas del equipo) | Verificado |
@@ -77,7 +92,8 @@ Cámara frontal ─► frame_pipeline (C++, hilo propio) ─► motor de visión
   debe perderse nunca.
 
 ## Qué NO hace todavía (decirlo claro)
-- **Guiños y mirada** (`WINK_*`, `GAZE_*`) están definidos pero **el motor no los detecta**. El guiño derecho se
+- **Guiños y mirada izquierda/derecha** (`WINK_*`, `GAZE_LEFT/RIGHT`) los calcula el motor y la app los ofrece como
+  **experimentales** (requieren calibrar). `GAZE_UP` y las diagonales de la cabeza siguen ocultos. El guiño derecho se
   probó para seleccionar y se descartó (poco fiable).
 - **No hay voz (TTS)** ni sonido de alarma propio: hoy es pantalla + vibración.
 - **El enlace del cuidador no está cifrado** (TCP en claro, código de 4 dígitos) y la app del paciente debe estar
